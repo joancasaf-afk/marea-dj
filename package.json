@@ -1,0 +1,8 @@
+{
+  "name": "marea-dj",
+  "version": "1.0.0",
+  "description": "Cabina DJ en el navegador: dos decks, mezclador, efectos, biblioteca local y MIDI.",
+  "private": true,
+  "scripts": { "start": "node server.js" },
+  "license": "MIT"
+}
