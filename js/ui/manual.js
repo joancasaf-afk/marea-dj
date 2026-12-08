@@ -208,7 +208,14 @@ const SECTIONS = [
 <li><b>⏩ Mezclar ya</b>: mezcla en el siguiente compás. <b>⤼ Saltar siguiente</b>: cambia la canción que viene.</li>
 <li>La tarjeta morada muestra la próxima mezcla con su cuenta atrás. Cada mezcla hecha se anota en <b>Transiciones</b> (copiar, CSV o guardar como lista).</li>
 <li>Si tocas el crossfader, la EQ o el transporte durante una mezcla, el Auto DJ <b>te cede el control</b> y se detiene.</li>
-</ul>`,
+</ul>
+<h4>📼 Playlist fija y descargar</h4>
+<p>Convierte la cola en una <b>playlist ya mezclada</b> que puedes llevarte a cualquier sitio: un solo archivo de audio que va pasando de una canción a otra con las transiciones del Auto DJ.</p>
+<ol><li>Pon las canciones en la cola (en el orden que quieras, o deja «Orden inteligente» activado).</li>
+<li>Ajusta <b>Cada canción</b>, <b>Mezcla</b> y <b>Estilo</b>: la playlist usa esos ajustes.</li>
+<li>Pulsa <b>📼 Playlist fija y descargar</b>. La app planifica la sesión, la mezcla y descarga dos archivos: la <b>mezcla .wav</b> y la <b>lista .txt</b> con el minuto en que entra cada canción.</li></ol>
+<div class="man-tip">La playlist queda guardada en ${go('sesiones', 'Sesiones DJ')}: ahí puedes cambiar el orden o una transición y volver a exportarla. La mezcla también se añade a tu biblioteca para pincharla como una canción más.</div>
+<div class="man-tip">El WAV es calidad máxima pero ocupa unos 10 MB por minuto. Una sesión de 1 hora ≈ 600 MB: mejor exportar sesiones de 20–40 canciones.</div>`,
   },
   {
     id: 'historial', title: 'Historial y grabación', icon: '⏺', html: `

@@ -61,7 +61,8 @@ export class AutoDJView {
     const queueCol = el('div', { class: 'adj-col' },
       el('div', { class: 'adj-col-head' }, el('span', { class: 'sec-title', text: 'Cola' }),
         el('button', { class: 'btn btn-xs', type: 'button', onclick: () => { const n = a.enqueue(app.library.list.filter((t) => !a.queue.includes(t.id)).map((t) => t.id)); app.notify(`${n} canciones añadidas a la cola.`, 'info', 2000); }, 'data-tip': 'Añade toda la colección a la cola' }, '+ Toda la colección'),
-        el('button', { class: 'btn btn-xs', type: 'button', onclick: () => a.clearQueue(), 'data-tip': 'Vacía la cola (no borra las canciones)' }, 'Vaciar')),
+        el('button', { class: 'btn btn-xs', type: 'button', onclick: () => a.clearQueue(), 'data-tip': 'Vacía la cola (no borra las canciones)' }, 'Vaciar'),
+        el('button', { class: 'btn btn-xs btn-export', type: 'button', onclick: () => this.makeFixedMix(), 'data-tip': 'Convierte la cola en una playlist fija ya mezclada: un solo archivo de audio con todas las transiciones, que se descarga para escucharlo de corrido en cualquier sitio' }, '📼 Playlist fija y descargar')),
       this.drop, this.fileInput, this.queueList);
 
     // Transiciones
@@ -193,5 +194,23 @@ export class AutoDJView {
       this.nextCount.textContent = a.phase === 'mixing' ? `${Math.round(prog * 100)} %` : `en ${fmtTime(Math.max(0, wait))}`;
       this.nextBar.style.width = `${prog * 100}%`;
     } else if (!this.next.hidden) { this.next.hidden = true; this._nextKey = ''; }
+  }
+
+  /** Fija la cola actual como sesión, la mezcla en un archivo y lo descarga. */
+  async makeFixedMix() {
+    const app = this.app, a = app.autodj, lv = app.libraryView;
+    let ids = a.queue.slice();
+    if (ids.length < 2) ids = app.library.list.filter((t) => t.status === 'ready').map((t) => t.id);
+    if (ids.length < 2) { app.notify('Añade al menos dos canciones a la cola (o a tu colección) para crear la playlist.', 'info'); return; }
+    const d = new Date();
+    const name = `Playlist Auto DJ ${d.toLocaleDateString('es-ES').replace(/\//g, '-')} ${d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }).replace(':', '.')}`;
+    const st = a.settings;
+    const set = lv.setView.create(ids, { order: st.smart ? 'smart' : 'manual', bars: st.bars, style: st.style, songLen: st.songLen, tempoReturn: st.tempoReturn }, name);
+    lv.selectList('djset');
+    lv.el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    app.notify(`«${set.name}»: preparando ${set.trackIds.length} canciones y sus transiciones…`, 'info', 4000);
+    const ok = await lv.setView.whenBuilt();
+    if (!ok) { app.notify('No se pudo planificar la playlist: hacen falta al menos dos canciones analizadas.', 'error'); return; }
+    await lv.setView.exportMix({ autoDownload: true });
   }
 }

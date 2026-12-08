@@ -35,9 +35,9 @@ export class DJSetView {
   }
 
   /** Nueva sesión a partir de las canciones marcadas en la biblioteca. */
-  create(ids) {
+  create(ids, opts = {}, name = null) {
     const n = this.sets.length + 1;
-    const set = { id: uid(), name: `Sesión DJ ${n}`, trackIds: ids.slice(), opts: { ...DEFAULT_OPTS }, overrides: {}, createdAt: Date.now() };
+    const set = { id: uid(), name: name || `Sesión DJ ${n}`, trackIds: ids.slice(), opts: { ...DEFAULT_OPTS, ...opts }, overrides: {}, createdAt: Date.now() };
     if (set.opts.order === 'smart') set.trackIds = this._ordered(set.trackIds);
     this.sets.push(set);
     this.cur = set;
@@ -143,6 +143,7 @@ export class DJSetView {
         el('button', { class: 'btn btn-auto', type: 'button', disabled: !b ? true : null, 'data-tip': 'El Auto DJ pincha la sesión tal como está planificada, en directo por la salida master', onclick: () => { app.autodj.playSet(set); app.notify('Sesión en marcha. Puedes seguirla en la vista Auto DJ.', 'info', 3500); } }, '▶ Pinchar sesión'),
         this.exportBtn,
         this.lastMix ? el('button', { class: 'btn', type: 'button', onclick: () => this.download() }, '⇩ Descargar WAV') : null,
+        b ? el('button', { class: 'btn btn-xs', type: 'button', 'data-tip': 'Descarga un .txt con el orden de las canciones y el minuto en que entra cada una', onclick: () => this.downloadTracklist() }, '⇩ Lista (.txt)') : null,
         el('button', { class: 'btn btn-xs', type: 'button', 'data-tip': 'Añade a la sesión las canciones marcadas en la colección', onclick: () => {
           const ids = [...app.libraryView.checked].filter((id) => !set.trackIds.includes(id));
           if (!ids.length) { app.notify('Marca canciones en la Colección con ☐ para añadirlas.', 'info'); return; }
@@ -190,7 +191,54 @@ export class DJSetView {
     if (this.exportProg) this.el.append(this.exportProg);
   }
 
-  async exportMix() {
+  /** Espera a que todas las canciones estén analizadas y la sesión planificada. */
+  async whenBuilt(timeoutMs = 600000) {
+    const t0 = performance.now();
+    while (performance.now() - t0 < timeoutMs) {
+      const set = this.cur;
+      if (!set) return false;
+      const lib = this.app.library;
+      if (set.trackIds.every((id) => lib.get(id)?.status === 'ready' || lib.get(id)?.status === 'error')) {
+        set.trackIds = set.trackIds.filter((id) => lib.get(id)?.status === 'ready');
+        if (set.trackIds.length < 2) return false;
+        await this.refresh();
+        if (this.built) return true;
+      }
+      await new Promise((r) => setTimeout(r, 700));
+    }
+    return false;
+  }
+
+  /** Lista de canciones con la hora a la que entra cada una en la mezcla. */
+  tracklistText() {
+    const b = this.built, set = this.cur;
+    if (!b || !set) return '';
+    const lines = [`${set.name} — mezcla continua (MAREA)`, ''];
+    b.items.forEach((it, i) => {
+      const t = it.track;
+      const at = b.T?.[i]?.start ?? 0;
+      lines.push(`${fmtTime(at)}  ${i + 1}. ${t.artist ? t.artist + ' – ' : ''}${t.title}${t.bpm ? `  (${t.bpm.toFixed(0)} BPM, ${wheelCode(t.keyIndex)})` : ''}`);
+    });
+    return lines.join('\n');
+  }
+
+  downloadTracklist() {
+    const txt = this.tracklistText();
+    if (!txt) return;
+    const safe = (this.cur?.name || 'sesion').replace(/[\\/:*?"<>|]/g, '').trim();
+    this._save(new File([txt], `${safe} (lista).txt`, { type: 'text/plain' }));
+  }
+
+  _save(file) {
+    try {
+      const url = URL.createObjectURL(file);
+      const a = el('a', { href: url, download: file.name });
+      document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    } catch { this.app.notify('El navegador no permite descargar aquí. Prueba desde la versión de GitHub o local.', 'warn'); }
+  }
+
+  async exportMix({ autoDownload = false } = {}) {
     if (!this.built || this.exporting) return;
     const app = this.app, set = this.cur;
     this.exporting = true;
@@ -207,7 +255,8 @@ export class DJSetView {
       file.artistHint = 'MAREA Sesión DJ';
       this.lastMix = file;
       const { added } = await app.importFiles([file]);
-      app.notify(`Mezcla exportada: ${fmtTime(seconds)} con ${set.trackIds.length - 1} transiciones. ${added.length ? 'Ya está en tu biblioteca.' : ''}`, 'info', 6000);
+      app.notify(`Mezcla exportada: ${fmtTime(seconds)} con ${set.trackIds.length - 1} transiciones. ${added.length ? 'Ya está en tu biblioteca.' : ''}${autoDownload ? ' Descargando…' : ''}`, 'info', 6000);
+      if (autoDownload) { this.download(); setTimeout(() => this.downloadTracklist(), 800); }
     } catch (e) {
       console.error(e);
       app.notify('No se pudo exportar la mezcla: ' + (e.message || e), 'error');
@@ -219,12 +268,6 @@ export class DJSetView {
   }
 
   download() {
-    if (!this.lastMix) return;
-    try {
-      const url = URL.createObjectURL(this.lastMix);
-      const a = el('a', { href: url, download: this.lastMix.name });
-      document.body.append(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 4000);
-    } catch { this.app.notify('El navegador no permite descargar aquí. Prueba desde la versión de GitHub o local.', 'warn'); }
+    if (this.lastMix) this._save(this.lastMix);
   }
 }
