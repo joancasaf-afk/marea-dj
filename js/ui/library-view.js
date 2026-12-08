@@ -149,7 +149,7 @@ export class LibraryView {
     const wasHidden = this.setView.el.hidden;
     this.setView.el.hidden = !isSet;
     if (isSet && wasHidden) this.setView.refresh();
-    this.autoItem.textContent = `🎛 Auto DJ${a.active ? ' · en marcha' : ''} (${a.queue.length} en cola)`;
+    this.autoItem.textContent = `🎛 Auto DJ${a.active ? ' · en marcha' : ''} (${a.queue.length} en la playlist)`;
     this.autoItem.classList.toggle('active', this.listId === 'autodj');
     this.autoItem.classList.toggle('running', a.active);
     this.autoView.el.hidden = this.listId !== 'autodj';
@@ -381,8 +381,8 @@ export class LibraryView {
     menu.append(el('button', { class: 'menu-item', type: 'button', role: 'menuitem', onclick: () => {
       menu.remove();
       this.app.autodj.enqueue([t.id]);
-      this.app.notify(`«${t.title}» añadida a la cola del Auto DJ.`, 'info', 2000);
-    } }, '🎛 Cola Auto DJ'));
+      this.app.notify(`«${t.title}» añadida al final de la playlist del Auto DJ.`, 'info', 2000);
+    } }, '🎛 Playlist Auto DJ'));
     if (!lists.length) menu.append(el('div', { class: 'menu-empty', text: 'No hay listas. Crea una en el panel izquierdo.' }));
     for (const p of lists) {
       menu.append(el('button', { class: 'menu-item', type: 'button', role: 'menuitem', onclick: async () => {

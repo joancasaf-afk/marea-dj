@@ -5,6 +5,7 @@ import { el, fmtTime } from '../core/utils.js';
 import { STYLES, STYLE_SHORT } from '../autodj/planner.js';
 import { keyLabel } from '../autodj/autodj.js';
 import { confirmDialog } from './overlay.js';
+import { smartOrder } from '../autodj/setbuilder.js';
 
 export class AutoDJView {
   constructor(app) {
@@ -31,13 +32,12 @@ export class AutoDJView {
         el('label', { class: 'adj-opt' }, 'Cada canción', sel('songLen', [['45', '45 s'], ['60', '1 min'], ['90', '1:30'], ['120', '2 min'], ['180', '3 min'], ['0', 'Entera']], 'Cuánto suena cada canción antes de empezar a mezclar la siguiente (siempre en un inicio de frase). «Entera» espera casi al final.')),
         el('label', { class: 'adj-opt' }, 'Mezcla', sel('bars', [['8', '8 compases'], ['16', '16 compases'], ['32', '32 compases']], 'Cuánto dura cada mezcla cuando las canciones encajan. Con tonos poco compatibles se acorta sola.')),
         el('label', { class: 'adj-opt' }, 'Estilo', sel('style', Object.entries(STYLES), 'Automático elige según tempo y tono: mezcla larga con cambio de graves, filtro si los tonos chocan, o eco si los tempos están muy lejos.')),
-        chk('smart', 'Orden inteligente', 'Elige la siguiente canción de la cola que mejor encaja en tempo y tono con la que suena.'),
         chk('tempoReturn', 'Volver al tempo original', 'Tras cada mezcla, la canción nueva recupera poco a poco su velocidad original (32 compases).'),
-        chk('repeat', 'Repetir', 'Al acabar la cola, vuelve a empezar con las canciones de la sesión.'),
+        chk('repeat', 'Repetir la playlist', 'Al acabar la última canción, vuelve a empezar por la primera.'),
         chk('horn', '📯 Bocina en cada mezcla', 'Dispara la bocina de DJ al empezar cada transición, como en los sets de reguetón.')),
       el('div', { class: 'adj-actions' },
         el('button', { class: 'btn', type: 'button', onclick: () => a.mixNow(), 'data-tip': 'Empieza la mezcla en el siguiente compás' }, '⏩ Mezclar ya'),
-        el('button', { class: 'btn', type: 'button', onclick: () => a.skipNext(), 'data-tip': 'Descarta la siguiente canción y prepara otra' }, '⤼ Saltar siguiente')));
+        el('button', { class: 'btn', type: 'button', onclick: () => a.skipNext(), 'data-tip': 'No pone la siguiente de la lista y pasa a la de después (la canción sigue en la playlist)' }, '⤼ Saltar siguiente')));
 
     // Próxima mezcla
     this.next = el('div', { class: 'adj-next' });
@@ -45,7 +45,7 @@ export class AutoDJView {
     // Cola
     this.queueList = el('ol', { class: 'adj-queue' });
     this.drop = el('div', { class: 'adj-drop', tabindex: 0, role: 'button', onclick: () => this.fileInput.click(), onkeydown: (e) => { if (e.key === 'Enter') this.fileInput.click(); } },
-      el('b', { text: 'Suelta aquí tus canciones' }), el('span', { text: 'o haz clic para elegirlas. Se analizan y entran en la cola.' }));
+      el('b', { text: 'Suelta aquí tus canciones' }), el('span', { text: 'o haz clic para elegirlas. Se añaden al final de la playlist.' }));
     for (const ev of ['dragover', 'dragenter']) this.drop.addEventListener(ev, (e) => {
       const t = e.dataTransfer.types;
       if (t.includes('Files') || t.includes('text/x-marea-track')) { e.preventDefault(); e.stopPropagation(); this.drop.classList.add('over'); }
@@ -58,11 +58,14 @@ export class AutoDJView {
       if (id) a.enqueue([id]);
       else if (e.dataTransfer.files?.length) this.addFiles([...e.dataTransfer.files]);
     });
+    this.queueInfo = el('span', { class: 'adj-q-info' });
     const queueCol = el('div', { class: 'adj-col' },
-      el('div', { class: 'adj-col-head' }, el('span', { class: 'sec-title', text: 'Cola' }),
-        el('button', { class: 'btn btn-xs', type: 'button', onclick: () => { const n = a.enqueue(app.library.list.filter((t) => !a.queue.includes(t.id)).map((t) => t.id)); app.notify(`${n} canciones añadidas a la cola.`, 'info', 2000); }, 'data-tip': 'Añade toda la colección a la cola' }, '+ Toda la colección'),
-        el('button', { class: 'btn btn-xs', type: 'button', onclick: () => a.clearQueue(), 'data-tip': 'Vacía la cola (no borra las canciones)' }, 'Vaciar'),
-        el('button', { class: 'btn btn-xs btn-export', type: 'button', onclick: () => this.makeFixedMix(), 'data-tip': 'Convierte la cola en una playlist fija ya mezclada: un solo archivo de audio con todas las transiciones, que se descarga para escucharlo de corrido en cualquier sitio' }, '📼 Playlist fija y descargar')),
+      el('div', { class: 'adj-col-head' }, el('span', { class: 'sec-title', text: 'Playlist' }), this.queueInfo),
+      el('div', { class: 'adj-col-head adj-q-tools' },
+        el('button', { class: 'btn btn-xs', type: 'button', onclick: () => { const n = a.enqueue(app.library.list.filter((t) => !a.queue.includes(t.id)).map((t) => t.id)); app.notify(n ? `${n} canciones añadidas al final de la playlist.` : 'Ya están todas en la playlist.', 'info', 2000); }, 'data-tip': 'Añade al final todas las canciones de tu colección que aún no estén' }, '+ Toda la colección'),
+        el('button', { class: 'btn btn-xs', type: 'button', onclick: () => { a.smartSort(smartOrder); app.notify('Playlist reordenada para que cada canción encaje con la siguiente (tempo y tono). Puedes moverlas con ▲ ▼.', 'info', 4000); }, 'data-tip': 'Reordena las canciones que faltan por sonar para que las mezclas salgan mejor. Verás el nuevo orden en la lista.' }, '✨ Ordenar para mezclar'),
+        el('button', { class: 'btn btn-xs', type: 'button', onclick: async () => { if (!a.queue.length) return; if (await confirmDialog({ title: 'Vaciar playlist', message: '¿Quitar todas las canciones de la playlist del Auto DJ? No se borran de tu colección.', confirm: 'Vaciar' })) a.clearQueue(); }, 'data-tip': 'Quita todas las canciones de la playlist (no las borra de tu colección)' }, 'Vaciar'),
+        el('button', { class: 'btn btn-xs btn-export', type: 'button', onclick: () => this.makeFixedMix(), 'data-tip': 'Mezcla toda la playlist, en este orden, en un solo archivo de audio y lo descarga (con la lista de canciones y sus minutos)' }, '📼 Descargar mezcla')),
       this.drop, this.fileInput, this.queueList);
 
     // Transiciones
@@ -123,20 +126,41 @@ export class AutoDJView {
   renderQueue() {
     const a = this.a, lib = this.app.library;
     this.queueList.innerHTML = '';
+    const total = a.queue.reduce((s, id) => s + (lib.get(id)?.duration || 0), 0);
+    const done = a.queue.filter((_, i) => a.rowState(i) === 'played').length;
+    this.queueInfo.textContent = a.queue.length ? `${a.queue.length} canciones · ${fmtTime(total)}${done ? ` · ${done} ya sonaron` : ''}` : '';
     if (!a.queue.length) {
-      this.queueList.append(el('li', { class: 'adj-empty', text: 'La cola está vacía. Suelta canciones arriba o usa «＋ → Cola Auto DJ» en la colección. Si inicias con la cola vacía, se usa toda la colección.' }));
+      this.queueList.append(el('li', { class: 'adj-empty', text: 'La playlist está vacía. Suelta canciones arriba, pulsa «+ Toda la colección» o usa «＋ → Playlist Auto DJ» en tu colección. Las canciones se quedan en la lista y suenan en este orden, de arriba abajo.' }));
       return;
     }
+    const LABEL = { played: '✓', playing: '▶', next: '⏭' };
+    const BADGE = { playing: 'SONANDO', next: 'SIGUIENTE' };
+    let focus = null;
     a.queue.forEach((id, i) => {
       const t = lib.get(id);
       if (!t) return;
+      const st = a.rowState(i);
+      const queuedNext = a.active && st === 'up' && a.forceNext === i;
       const meta = t.status === 'ready' ? `${t.bpm ? t.bpm.toFixed(1) + ' BPM' : 'sin BPM'} · ${keyLabel(t.keyIndex)} · ${fmtTime(t.duration)}` : 'analizando…';
-      this.queueList.append(el('li', { class: 'adj-q' },
-        el('div', { class: 'adj-q-main' }, el('div', { class: 'adj-q-title', text: t.title || t.fileName }), el('div', { class: 'adj-q-meta', text: `${t.artist ? t.artist + ' · ' : ''}${meta}` })),
+      const playTip = a.active ? 'Que suene justo después de la actual' : 'Empezar el Auto DJ desde esta canción';
+      const row = el('li', { class: `adj-q is-${st}${queuedNext ? ' is-queued' : ''}` },
+        el('span', { class: 'adj-q-n', text: LABEL[st] || String(i + 1) }),
+        el('div', { class: 'adj-q-main' },
+          el('div', { class: 'adj-q-title' }, BADGE[st] ? el('span', { class: 'adj-q-badge', text: BADGE[st] }) : null, queuedNext ? el('span', { class: 'adj-q-badge', text: 'DESPUÉS' }) : null, t.title || t.fileName),
+          el('div', { class: 'adj-q-meta', text: `${t.artist ? t.artist + ' · ' : ''}${meta}` })),
+        st === 'playing' ? null : el('button', { class: 'icon-btn sm', type: 'button', 'aria-label': playTip, 'data-tip': playTip, onclick: () => a.playNext(i) }, a.active ? '⏭' : '▶'),
         el('button', { class: 'icon-btn sm', type: 'button', 'aria-label': 'Subir', onclick: () => a.move(i, -1) }, '▲'),
         el('button', { class: 'icon-btn sm', type: 'button', 'aria-label': 'Bajar', onclick: () => a.move(i, 1) }, '▼'),
-        el('button', { class: 'icon-btn sm', type: 'button', 'aria-label': 'Quitar de la cola', onclick: () => a.dequeue(i) }, '×')));
+        el('button', { class: 'icon-btn sm', type: 'button', 'aria-label': 'Quitar de la playlist', 'data-tip': 'Quitar de la playlist (no se borra de tu colección)', onclick: () => a.dequeue(i) }, '×'));
+      if (st === 'playing') focus = row;
+      this.queueList.append(row);
     });
+    // mantener a la vista la que suena
+    if (focus && this._focusPos !== a.pos) {
+      this._focusPos = a.pos;
+      const L = this.queueList, top = focus.offsetTop - L.offsetTop - 40;
+      if (L.scrollHeight > L.clientHeight) L.scrollTop = Math.max(0, top);
+    }
   }
 
   renderLog() {
@@ -169,7 +193,7 @@ export class AutoDJView {
       const nt = [cur?.track, a.nextDeck?.track].find((t) => t && t.status !== 'ready');
       txt = `Sonando: «${cur?.track?.title ?? '…'}». ${nt ? `Analizando «${nt.title}» (BPM, compases y tono) para preparar la mezcla…` : 'Preparando la siguiente canción…'}`;
     }
-    else if (a.phase === 'idle') txt = cur?.track ? `Sonando: «${cur.track.title}»${a.queue.length ? '' : ' · última canción de la cola'}` : 'Cargando…';
+    else if (a.phase === 'idle') txt = cur?.track ? `Sonando: «${cur.track.title}»${a.upcomingIndex() >= 0 ? '' : ' · última canción de la playlist'}` : 'Cargando…';
     else txt = `Sonando: «${cur?.track?.title}»`;
     if (this.status.textContent !== txt) this.status.textContent = txt;
 
@@ -201,11 +225,11 @@ export class AutoDJView {
     const app = this.app, a = app.autodj, lv = app.libraryView;
     let ids = a.queue.slice();
     if (ids.length < 2) ids = app.library.list.filter((t) => t.status === 'ready').map((t) => t.id);
-    if (ids.length < 2) { app.notify('Añade al menos dos canciones a la cola (o a tu colección) para crear la playlist.', 'info'); return; }
+    if (ids.length < 2) { app.notify('Añade al menos dos canciones a la playlist (o a tu colección) para crear la mezcla.', 'info'); return; }
     const d = new Date();
     const name = `Playlist Auto DJ ${d.toLocaleDateString('es-ES').replace(/\//g, '-')} ${d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }).replace(':', '.')}`;
     const st = a.settings;
-    const set = lv.setView.create(ids, { order: st.smart ? 'smart' : 'manual', bars: st.bars, style: st.style, songLen: st.songLen, tempoReturn: st.tempoReturn }, name);
+    const set = lv.setView.create(ids, { order: 'manual', bars: st.bars, style: st.style, songLen: st.songLen, tempoReturn: st.tempoReturn }, name);
     lv.selectList('djset');
     lv.el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     app.notify(`«${set.name}»: preparando ${set.trackIds.length} canciones y sus transiciones…`, 'info', 4000);

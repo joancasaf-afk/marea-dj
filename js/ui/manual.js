@@ -171,7 +171,7 @@ const SECTIONS = [
 <li><b>Resaltar compatibles</b>: BPM en verde si el tempo encaja; tono en verde si suena bien con la actual.</li>
 <li><b>A / B</b>: cargar en un deck. Doble clic: carga en el deck libre. También puedes arrastrar la fila.</li>
 <li><b>☐</b>: marcar canciones para ${go('sesiones', 'crear una sesión DJ')}.</li>
-<li><b>＋</b>: añadir a una lista o a la cola del Auto DJ. <b>🗑</b>: eliminar de la biblioteca (tu archivo original no se toca).</li>
+<li><b>＋</b>: añadir a una lista o a la playlist del Auto DJ. <b>🗑</b>: eliminar de la biblioteca (tu archivo original no se toca).</li>
 <li><b>Listas</b> (izquierda): crea con «+ Lista», renombra con doble clic y añade canciones arrastrándolas sobre el nombre.</li>
 </ul>
 <p>Por qué la app no trae canciones famosas: tienen derechos de autor y los servicios de streaming no permiten mezclarlas fuera de sus apps. Usa tus propios archivos, las pistas demo o lo que crees en el ${go('estudio', 'Estudio')}.</p>`,
@@ -201,21 +201,26 @@ const SECTIONS = [
   },
   {
     id: 'autodj', title: 'Auto DJ', icon: '🤖', html: `
-<p>Pincha una cola de canciones y mezcla cada una con la siguiente, sin que hagas nada.</p>
-<ol><li>Suelta canciones en «Suelta aquí tus canciones» o usa ＋ → «Cola Auto DJ» en la colección. Con la cola vacía usa toda la colección.</li>
-<li>Pulsa <b>▶ Iniciar Auto DJ</b>.</li></ol>
+<p>Pincha tu <b>playlist</b> de arriba abajo y mezcla cada canción con la siguiente, sin que hagas nada.</p>
+<ol><li>Suelta canciones en «Suelta aquí tus canciones», pulsa <b>+ Toda la colección</b> o usa ＋ → «Playlist Auto DJ» en la colección. Con la playlist vacía usa toda la colección.</li>
+<li>Pulsa <b>▶ Iniciar Auto DJ</b> (o el ▶ de una canción para empezar desde ella).</li></ol>
+<p>La playlist es <b>fija</b>: las canciones no desaparecen al sonar. Cada fila muestra su estado: <b>✓</b> ya sonó, <b>▶ SONANDO</b>, <b>⏭ SIGUIENTE</b> y el número de las que faltan. Suenan siempre en el orden que ves.</p>
+<ul>
+<li><b>▲ ▼</b> mueven una canción; <b>×</b> la quita de la playlist (no de tu colección); <b>⏭</b> hace que suene justo después de la actual.</li>
+<li><b>✨ Ordenar para mezclar</b>: reordena las que faltan para que cada una encaje en tempo y tono con la anterior. El nuevo orden se ve en la lista y puedes retocarlo.</li>
+</ul>
 <ul>
 <li><b>Cada canción</b>: cuánto suena cada tema antes de mezclar (45 s a entera). Para sets de reguetón, 1–1:30.</li>
-<li><b>Mezcla</b>, <b>Estilo</b>, <b>Orden inteligente</b>, <b>Volver al tempo original</b>, <b>Repetir</b>, <b>📯 Bocina en cada mezcla</b>.</li>
-<li><b>⏩ Mezclar ya</b>: mezcla en el siguiente compás. <b>⤼ Saltar siguiente</b>: cambia la canción que viene.</li>
+<li><b>Mezcla</b>, <b>Estilo</b>, <b>Volver al tempo original</b>, <b>Repetir la playlist</b>, <b>📯 Bocina en cada mezcla</b>.</li>
+<li><b>⏩ Mezclar ya</b>: mezcla en el siguiente compás. <b>⤼ Saltar siguiente</b>: no pone la siguiente y pasa a la de después (sigue en la lista).</li>
 <li>La tarjeta morada muestra la próxima mezcla con su cuenta atrás. Cada mezcla hecha se anota en <b>Transiciones</b> (copiar, CSV o guardar como lista).</li>
 <li>Si tocas el crossfader, la EQ o el transporte durante una mezcla, el Auto DJ <b>te cede el control</b> y se detiene.</li>
 </ul>
-<h4>📼 Playlist fija y descargar</h4>
-<p>Convierte la cola en una <b>playlist ya mezclada</b> que puedes llevarte a cualquier sitio: un solo archivo de audio que va pasando de una canción a otra con las transiciones del Auto DJ.</p>
-<ol><li>Pon las canciones en la cola (en el orden que quieras, o deja «Orden inteligente» activado).</li>
+<h4>📼 Descargar mezcla</h4>
+<p>Convierte la playlist en una <b>playlist ya mezclada</b> que puedes llevarte a cualquier sitio: un solo archivo de audio que va pasando de una canción a otra con las transiciones del Auto DJ.</p>
+<ol><li>Pon las canciones en la playlist en el orden que quieras (o pulsa ✨ Ordenar para mezclar).</li>
 <li>Ajusta <b>Cada canción</b>, <b>Mezcla</b> y <b>Estilo</b>: la playlist usa esos ajustes.</li>
-<li>Pulsa <b>📼 Playlist fija y descargar</b>. La app planifica la sesión, la mezcla y descarga dos archivos: la <b>mezcla .wav</b> y la <b>lista .txt</b> con el minuto en que entra cada canción.</li></ol>
+<li>Pulsa <b>📼 Descargar mezcla</b>. La app planifica la sesión, la mezcla y descarga dos archivos: la <b>mezcla .wav</b> y la <b>lista .txt</b> con el minuto en que entra cada canción.</li></ol>
 <div class="man-tip">La playlist queda guardada en ${go('sesiones', 'Sesiones DJ')}: ahí puedes cambiar el orden o una transición y volver a exportarla. La mezcla también se añade a tu biblioteca para pincharla como una canción más.</div>
 <div class="man-tip">El WAV es calidad máxima pero ocupa unos 10 MB por minuto. Una sesión de 1 hora ≈ 600 MB: mejor exportar sesiones de 20–40 canciones.</div>`,
   },

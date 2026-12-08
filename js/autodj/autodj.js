@@ -13,9 +13,9 @@
  */
 import { Emitter } from '../core/emitter.js';
 import { uid, keyName, wheelCode } from '../core/utils.js';
-import { planTransition, compatScore, automation, bridgeTempo, STYLE_SHORT } from './planner.js';
+import { planTransition, automation, bridgeTempo, STYLE_SHORT } from './planner.js';
 
-const DEFAULTS = { bars: 16, style: 'auto', smart: true, tempoReturn: true, repeat: false, maxPitch: 8, songLen: 90, horn: false };
+const DEFAULTS = { bars: 16, style: 'auto', smart: false, tempoReturn: true, repeat: false, maxPitch: 8, songLen: 90, horn: false };
 const TRANSPORT = /^(A|B)\.(play|cue|stop|start|sync|jumpBack|jumpFwd)$/;
 
 export class AutoDJ extends Emitter {
@@ -24,7 +24,12 @@ export class AutoDJ extends Emitter {
     this.app = app;
     this.R = app.registry;
     this.decks = app.decks;
+    // La playlist del Auto DJ es FIJA: las canciones no se borran al sonar.
+    // pos = índice de la que suena; nextPos = índice de la que está preparada para entrar.
     this.queue = [];
+    this.pos = -1;
+    this.nextPos = -1;
+    this.forceNext = null; // índice elegido a mano para que suene después
     this.log = [];
     this.settings = { ...DEFAULTS };
     this.active = false;
@@ -50,39 +55,118 @@ export class AutoDJ extends Emitter {
     if (s) {
       // la biblioteca aún no está cargada: se filtra cuando lo esté (evento «change»)
       this.queue = s.queue || [];
+      this.pos = Number.isInteger(s.pos) && s.pos < this.queue.length ? s.pos : -1;
       this.log = s.log || [];
       this.settings = { ...DEFAULTS, ...(s.settings || {}) };
     }
     this.app.library.on('change', () => {
       if (!this.app.library.tracks.size && this.queue.length) return; // biblioteca todavía cargando
       const before = this.queue.length;
+      if (!this.queue.some((id) => !this.app.library.get(id))) return;
+      const keep = this.queue.map((id) => !!this.app.library.get(id));
+      const shift = (i) => (i < 0 ? i : keep[i] ? keep.slice(0, i).filter(Boolean).length : -1);
+      this.pos = shift(this.pos);
+      this.nextPos = shift(this.nextPos);
+      this.forceNext = null;
       this.queue = this.queue.filter((id) => this.app.library.get(id));
       if (before !== this.queue.length) this._changed();
     });
   }
   save() {
     clearTimeout(this._saveT);
-    this._saveT = setTimeout(() => this.app.db.setKV('autodj', { queue: this.queue, log: this.log.slice(-300), settings: this.settings }).catch(console.error), 300);
+    this._saveT = setTimeout(() => this.app.db.setKV('autodj', { queue: this.queue, pos: this.pos, log: this.log.slice(-300), settings: this.settings }).catch(console.error), 300);
   }
   _changed() { this.emit('change'); this.save(); }
 
   // ---------- Cola ----------
+  /** Añade canciones al final de la playlist (o justo después de la que suena, con front). */
   enqueue(ids, { front = false } = {}) {
     const add = ids.filter((id) => this.app.library.get(id));
-    if (front) this.queue.unshift(...add); else this.queue.push(...add);
+    if (!add.length) return 0;
+    if (front) {
+      const at = this.pos + 1;
+      this.queue.splice(at, 0, ...add);
+      if (this.nextPos >= at) this.nextPos += add.length;
+      this.forceNext = at;
+      // si ya hay una mezcla planificada y aún no está armada, se prepara la nueva
+      if (this.active && this.phase === 'ready') this._unloadNext();
+    } else this.queue.push(...add);
     this._changed();
-    // si ya hay una mezcla planificada y aún no está armada, replanificar con la nueva prioridad
-    if (front && this.active && this.phase === 'ready') this._unloadNext();
     return add.length;
   }
-  dequeue(i) { this.queue.splice(i, 1); this._changed(); }
+  /** Estado de cada fila: 'played' | 'playing' | 'next' | 'up' */
+  rowState(i) {
+    if (this.active && i === this.pos) return 'playing';
+    if (this.active && i === this.nextPos && this.nextDeck?.track) return 'next';
+    return this.played.includes(this.queue[i]) ? 'played' : 'up';
+  }
+  /** Índice de la canción que entrará después de la actual. */
+  upcomingIndex() {
+    if (this.forceNext != null && this.forceNext < this.queue.length) return this.forceNext;
+    const n = this.pos + 1;
+    if (n < this.queue.length) return n;
+    return this.settings.repeat && this.queue.length > 1 ? 0 : -1;
+  }
+  dequeue(i) {
+    if (this.active && (i === this.pos || (i === this.nextPos && this.phase === 'mixing'))) {
+      this.app.notify('Esa canción está sonando: no se puede quitar ahora.', 'info', 2500);
+      return;
+    }
+    const wasNext = this.active && i === this.nextPos;
+    this.queue.splice(i, 1);
+    const fix = (k) => (k > i ? k - 1 : k);
+    this.pos = fix(this.pos);
+    this.nextPos = wasNext ? -1 : fix(this.nextPos);
+    if (this.forceNext != null) this.forceNext = this.forceNext === i ? null : fix(this.forceNext);
+    if (wasNext && (this.phase === 'ready' || this.phase === 'armed' || this.phase === 'loading')) this._unloadNext();
+    this._changed();
+  }
   move(i, dir) {
     const j = i + dir;
     if (j < 0 || j >= this.queue.length) return;
     [this.queue[i], this.queue[j]] = [this.queue[j], this.queue[i]];
+    const sw = (k) => (k === i ? j : k === j ? i : k);
+    this.pos = sw(this.pos);
+    this.nextPos = sw(this.nextPos);
+    if (this.forceNext != null) this.forceNext = sw(this.forceNext);
+    this._changed();
+    // la que iba a entrar ya no es la siguiente en la lista: preparar la correcta
+    if (this.active && this.phase === 'ready' && this.forceNext == null && this.nextPos !== this.pos + 1) this._unloadNext();
+  }
+  /** Elegir a mano qué canción suena después (o, parado, desde cuál empezar). */
+  playNext(i) {
+    if (i < 0 || i >= this.queue.length) return;
+    if (!this.active) { this.pos = i - 1; this.nextPos = -1; this.forceNext = null; this._changed(); this.start(); return; }
+    if (i === this.pos || (i === this.nextPos && this.phase !== 'ready')) return;
+    this.forceNext = i;
+    if (this.phase === 'ready' || this.phase === 'loading') this._unloadNext();
     this._changed();
   }
-  clearQueue() { this.queue = []; this._changed(); }
+  clearQueue() {
+    if (this.active) {
+      // se queda solo la que suena (y la que está entrando)
+      const keep = [this.pos, this.phase === 'mixing' || this.phase === 'armed' ? this.nextPos : -1].filter((k) => k >= 0);
+      this.queue = keep.map((k) => this.queue[k]);
+      this.pos = 0; this.nextPos = keep.length > 1 ? 1 : -1;
+      if (this.phase === 'ready') this._unloadNext();
+    } else { this.queue = []; this.pos = -1; this.nextPos = -1; }
+    this.forceNext = null;
+    this._changed();
+  }
+  /** Reordena la playlist (visiblemente) para que cada canción encaje con la siguiente. */
+  smartSort(orderFn) {
+    const lib = this.app.library;
+    const fixedTo = this.active ? Math.max(this.pos, this.phase === 'mixing' || this.phase === 'armed' ? this.nextPos : -1) : -1;
+    const head = this.queue.slice(0, fixedTo + 1);
+    const rest = this.queue.slice(fixedTo + 1).map((id) => lib.get(id)).filter(Boolean);
+    const ready = rest.filter((t) => t.status === 'ready'), pending = rest.filter((t) => t.status !== 'ready');
+    const anchor = head.length ? lib.get(head[head.length - 1]) : null;
+    const ordered = anchor && anchor.status === 'ready' ? orderFn([anchor, ...ready]).slice(1) : orderFn(ready);
+    this.queue = [...head, ...ordered.map((t) => t.id), ...pending.map((t) => t.id)];
+    this.forceNext = null;
+    if (this.active && this.phase === 'ready') this._unloadNext();
+    this._changed();
+  }
   setSetting(k, v) {
     this.settings[k] = v;
     this._changed();
@@ -100,7 +184,7 @@ export class AutoDJ extends Emitter {
     const lib = this.app.library;
     const playing = Object.values(D).filter((d) => d.playing);
     if (!playing.length && !this.queue.length) {
-      // sin cola: usar toda la colección en el orden de la biblioteca
+      // sin playlist: usar toda la colección en el orden de la biblioteca
       const ok = (id) => lib.get(id) && lib.get(id).status !== 'error';
       const ids = this.app.libraryView.visibleIds().filter(ok);
       this.queue = ids.length ? ids : lib.list.map((t) => t.id).filter(ok);
@@ -109,6 +193,7 @@ export class AutoDJ extends Emitter {
       this.app.notify('Añade al menos dos canciones: suéltalas en la zona «Suelta aquí tus canciones».', 'warn', 6000);
       return;
     }
+    if (!playing.length && this.pos >= this.queue.length - 1 && !this.settings.repeat) this.pos = -1; // ya se escuchó entera: desde el principio
     if (!playing.length && this.queue.length === 1) this.app.notify('Solo hay una canción en la cola: sonará, y mezclará en cuanto añadas otra.', 'info', 6000);
     await this.app.engine.resume();
     this.active = true;
@@ -123,10 +208,17 @@ export class AutoDJ extends Emitter {
       this._neutral(d.id);
       this._setC('xfader', d.id === 'A' ? -1 : 1);
       this.played.push(d.track.id);
+      // la que suena pasa a ser la posición actual de la playlist
+      let k = this.queue.indexOf(d.track.id);
+      if (k < 0) { this.queue.splice(Math.max(0, this.pos + 1), 0, d.track.id); k = Math.max(0, this.pos + 1); }
+      this.pos = k; this.nextPos = -1; this.forceNext = null;
       this.entryPos = d.position;
       this.phase = 'idle';
     } else {
-      const id = this._pickNext(null);
+      const idx = this.forceNext ?? Math.max(0, this.pos + 1);
+      this.forceNext = null;
+      this.pos = idx; this.nextPos = -1;
+      const id = this.queue[idx];
       const deck = !D.A.playing ? D.A : D.B;
       this.phase = 'loading';
       this.emit('change');
@@ -156,6 +248,7 @@ export class AutoDJ extends Emitter {
     Object.assign(this.settings, { bars: set.opts.bars, style: set.opts.style, songLen: set.opts.songLen, tempoReturn: set.opts.tempoReturn, smart: false, repeat: false });
     this.overrides = { ...(set.overrides || {}) };
     this.queue = set.trackIds.filter((id) => this.app.library.get(id));
+    this.pos = -1; this.nextPos = -1; this.forceNext = null;
     this._changed();
     await this.start();
   }
@@ -165,6 +258,7 @@ export class AutoDJ extends Emitter {
     clearInterval(this._timer);
     this._timer = null;
     if (this.phase === 'armed') this.nextDeck?.pause();
+    if (this.phase !== 'mixing') this.nextPos = -1;
     this.active = false;
     this.phase = 'idle';
     this.plan = null;
@@ -192,7 +286,10 @@ export class AutoDJ extends Emitter {
   skipNext() {
     if (!this.active || !(this.phase === 'ready' || this.phase === 'loading')) return;
     const skipped = this.nextDeck?.track;
+    const after = this.nextPos >= 0 ? this.nextPos + 1 : this.pos + 2;
     this._unloadNext();
+    this.forceNext = after < this.queue.length ? after : (this.settings.repeat ? 0 : null);
+    if (this.forceNext === this.pos) this.forceNext = null;
     if (skipped) this.app.notify(`Saltada: «${skipped.title}».`, 'info', 2500);
   }
 
@@ -221,7 +318,7 @@ export class AutoDJ extends Emitter {
 
     if (this.phase === 'idle') {
       if (!cur.playing && pos >= cur.duration - 0.2) { this.stop('fin de la cola'); return; }
-      if (this.queue.length || (this.settings.repeat && this.played.length > 1)) this._loadNext();
+      if (this.upcomingIndex() >= 0) this._loadNext();
       else if (!cur.playing && !cur.startPending) { /* esperando a que vuelva a sonar */ }
       return;
     }
@@ -254,14 +351,12 @@ export class AutoDJ extends Emitter {
 
   _loadNext() {
     if (this.loadingNext) return;
-    const cur = this.curDeck;
     const nxt = this.nextDeck;
-    let id = this._pickNext(cur);
-    if (!id && this.settings.repeat && this.played.length > 1) {
-      this.queue = this.played.filter((x) => x !== cur.track.id);
-      id = this._pickNext(cur);
-    }
-    if (!id) return;
+    const idx = this.upcomingIndex();
+    if (idx < 0) return;
+    this.forceNext = null;
+    this.nextPos = idx;
+    const id = this.queue[idx];
     this.loadingNext = true;
     this.phase = 'loading';
     this.emit('change');
@@ -269,7 +364,11 @@ export class AutoDJ extends Emitter {
     nxt.load(id, { force: true }).then((ok) => {
       this.loadingNext = false;
       if (!this.active) return;
-      if (!ok) { this.phase = 'idle'; this.emit('change'); return; }
+      if (!ok) {
+        // no se pudo cargar: se salta esa canción (sigue en la lista)
+        this.forceNext = idx + 1 < this.queue.length ? idx + 1 : null;
+        this.nextPos = -1; this.phase = 'idle'; this.emit('change'); return;
+      }
       this._replan();
     });
   }
@@ -282,23 +381,9 @@ export class AutoDJ extends Emitter {
       this.curDeck.marks = [];
     }
     this.plan = null;
+    this.nextPos = -1;
     this.phase = 'idle';
     this.emit('change');
-  }
-
-  _pickNext(cur) {
-    if (!this.queue.length) return null;
-    let i = 0;
-    if (this.settings.smart && cur?.track && this.queue.length > 1) {
-      let best = -Infinity;
-      this.queue.forEach((id, k) => {
-        const t = this.app.library.get(id);
-        if (!t || t.status !== 'ready') return;
-        const s = compatScore(cur.track, cur.effectiveBpm, cur.effectiveKey, t) - k * 0.15; // ligera preferencia por el orden
-        if (s > best) { best = s; i = k; }
-      });
-    }
-    return this.queue.splice(i, 1)[0];
   }
 
   _replan(now = false) {
@@ -467,6 +552,8 @@ export class AutoDJ extends Emitter {
     out.marks = [];
     inn.marks = [];
     this.cur = m.in;
+    if (this.nextPos >= 0) this.pos = this.nextPos;
+    this.nextPos = -1;
     this.entryPos = m.plan.inPoint;
     this.mix = null;
     this.plan = null;
