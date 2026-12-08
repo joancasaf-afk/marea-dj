@@ -1,0 +1,234 @@
+/* MAREA · tema "Cabina pro"
+   Inspirado en el hardware de club: chasis negro mate, botones de goma,
+   pantallas tipo LCD y luces LED solo donde hay algo activo.
+   Contraste suave para sesiones largas sin cansar la vista. */
+
+:root {
+  --bg: #0c0c0d;
+  --bg2: #111113;           /* fondos hundidos (pantallas, ranuras) */
+  --panel: #1b1c1f;         /* chasis */
+  --panel2: #232428;
+  --panel3: #2b2c31;        /* goma de los botones */
+  --line: #2c2d32;
+  --line2: #3a3b41;
+  --text: #e6e6e8;
+  --muted: #9a9ca3;
+  --dim: #686a72;
+  --a: #2fb5ff;
+  --b: #ff7a1a;
+  --ok: #3be27a;
+  --cue: #ffa418;
+  --danger: #ff3b47;
+  --radius: 6px;
+  --font: "Helvetica Neue", "Arial Nova", Arial, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --lcd: #07090b;
+  --lcd-text: #dff3ff;
+  --metal: linear-gradient(180deg, #26272b 0%, #1d1e21 55%, #19191c 100%);
+  --bevel: inset 0 1px 0 rgba(255, 255, 255, 0.06), inset 0 -1px 0 rgba(0, 0, 0, 0.6);
+  --rubber: linear-gradient(180deg, #34353a 0%, #2a2b2f 60%, #252629 100%);
+  --rubber-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 0 #0a0a0b, 0 3px 6px rgba(0, 0, 0, 0.45);
+}
+
+/* ---------- Fondo: mesa de cabina mate, sin brillos ---------- */
+body {
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(1200px 500px at 50% -10%, rgba(255, 255, 255, 0.035), transparent 70%),
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.012) 0 1px, transparent 1px 3px);
+  letter-spacing: 0.005em;
+}
+
+/* ---------- Chasis de los equipos ---------- */
+.topbar {
+  background: linear-gradient(180deg, #161618, #101012);
+  border-bottom: 1px solid #000;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04), 0 4px 14px rgba(0, 0, 0, 0.5);
+}
+.deck, .mixer, .library, .st-head, .st-panel, .sfx {
+  background: var(--metal);
+  border: 1px solid #0a0a0b !important;
+  border-radius: 10px;
+  box-shadow: var(--bevel), 0 6px 18px rgba(0, 0, 0, 0.55);
+}
+/* Franja de color del deck, como la carcasa de cada reproductor */
+.deck { border-top: 2px solid color-mix(in srgb, var(--deck) 70%, #000) !important; }
+.mixer { border-top: 2px solid #3a3b41 !important; }
+
+/* Módulos internos: paneles atornillados, un tono más oscuros */
+.section, .strip, .mix-center, .fx, .xf-row, .deck-tempo, .st-ghead, .adj-col, .info-box, .djs-summary {
+  background: #161719 !important;
+  border: 1px solid #0b0b0c !important;
+  border-radius: 7px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035);
+}
+.fx-cell { background: #121315 !important; border: 1px solid #0b0b0c !important; border-radius: 6px; }
+
+/* Rótulos serigrafiados */
+.sec-title, .ro-label, .k-label, .st-label, .fx-head, .lib-side h4 {
+  color: #8d9098 !important;
+  letter-spacing: 0.12em;
+  font-weight: 700;
+}
+
+/* ---------- Pantallas LCD ---------- */
+.wave-row {
+  background: var(--lcd) !important;
+  border: 1px solid #000 !important;
+  border-radius: 8px;
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.9), 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+.ro, .overview {
+  background: var(--lcd) !important;
+  border: 1px solid #000 !important;
+  border-radius: 5px;
+  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.9), 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+.ro-big { color: var(--lcd-text); text-shadow: 0 0 6px rgba(140, 210, 255, 0.25); }
+.ro.bpm .ro-big, .deck .ro:first-child .ro-big { text-shadow: 0 0 8px color-mix(in srgb, var(--deck) 45%, transparent); }
+
+/* ---------- Botones de goma ---------- */
+.btn {
+  background: var(--rubber);
+  border: 1px solid #0d0d0e;
+  border-radius: 5px;
+  color: #d4d5d9;
+  box-shadow: var(--rubber-shadow);
+  font-weight: 600;
+  transition: box-shadow .08s, transform .08s, background .12s, color .12s;
+}
+.btn:hover { background: linear-gradient(180deg, #3b3c42, #2e2f34); color: #fff; }
+.btn:active, .btn.pressed {
+  transform: translateY(2px);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.6), 0 0 0 #0a0a0b;
+}
+/* Activo = se enciende el LED del botón */
+.btn.on {
+  background: linear-gradient(180deg, #3a3b40, #2c2d31);
+  color: #fff;
+  border-color: #0d0d0e;
+  box-shadow: var(--rubber-shadow), inset 0 0 0 1px rgba(255, 255, 255, 0.25), 0 0 10px rgba(255, 255, 255, 0.12);
+}
+.btn-primary {
+  background: linear-gradient(180deg, #ff8a2b, #e8650a);
+  border-color: #7a3200; color: #160800;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 2px 0 #4a1f00, 0 0 14px rgba(255, 122, 26, 0.25);
+}
+.btn-primary:hover { background: linear-gradient(180deg, #ff9a45, #f0721a); color: #160800; }
+
+/* CUE y PLAY: botones redondos grandes con anillo de luz */
+.btn-cue, .btn-play {
+  border-radius: 12px;
+  background: radial-gradient(120% 140% at 50% 0%, #3a3b40, #222327 70%);
+  border: 2px solid #0b0b0c;
+  font-weight: 800; letter-spacing: 0.1em;
+}
+.btn-cue { color: var(--cue); box-shadow: var(--rubber-shadow), inset 0 0 0 2px rgba(255, 164, 24, 0.35); }
+.btn-play { color: var(--ok); box-shadow: var(--rubber-shadow), inset 0 0 0 2px rgba(59, 226, 122, 0.30); }
+.btn-cue.on {
+  color: #1a0f00; background: radial-gradient(120% 140% at 50% 0%, #ffc15a, #ff9a00 70%);
+  box-shadow: var(--rubber-shadow), 0 0 18px rgba(255, 164, 24, 0.55);
+}
+.btn-play.on {
+  color: #04140a; background: radial-gradient(120% 140% at 50% 0%, #7dffae, #22c864 70%);
+  box-shadow: var(--rubber-shadow), 0 0 20px rgba(59, 226, 122, 0.55);
+}
+
+/* SYNC, KEY LOCK, Q, loops activos: LED del color del deck */
+.btn-sync.on, .deck .btn.on:not(.btn-cue):not(.btn-play) {
+  color: #fff;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--deck) 70%, #000), color-mix(in srgb, var(--deck) 45%, #000));
+  border-color: #0b0b0c;
+  box-shadow: var(--rubber-shadow), 0 0 12px color-mix(in srgb, var(--deck) 55%, transparent);
+}
+.loop-row .btn.on {
+  color: #031a0b; background: linear-gradient(180deg, #6dff9e, #26c95f);
+  box-shadow: var(--rubber-shadow), 0 0 12px rgba(59, 226, 122, 0.5);
+}
+
+/* ---------- Pads de performance (goma retroiluminada) ---------- */
+.pad {
+  background: linear-gradient(180deg, #2a2b30, #1f2024) !important;
+  border: 1px solid #0b0b0c !important;
+  border-radius: 6px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 2px 0 #08080a;
+}
+.pad .pad-n { color: #7c7f87; }
+.pad:hover { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pad, #888) 60%, transparent), 0 2px 0 #08080a; }
+.pad.set {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--pad) 92%, #fff 8%), color-mix(in srgb, var(--pad) 78%, #000)) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 2px 0 #08080a, 0 0 14px color-mix(in srgb, var(--pad) 50%, transparent);
+}
+.pad.set .pad-n { color: rgba(0, 0, 0, 0.75); }
+.pad:active { transform: translateY(2px); }
+
+/* Botones de efectos y botonera */
+.btn-fx.on, .btn-sfx.on, .btn-sfx:active {
+  color: #fff;
+  background: linear-gradient(180deg, #b26bff, #7a3fd6);
+  box-shadow: var(--rubber-shadow), 0 0 12px rgba(170, 100, 255, 0.5);
+}
+
+/* ---------- Potenciómetros de metal ---------- */
+.k-bg { fill: #2c2d31; stroke: #0b0b0c; stroke-width: 1.6; }
+.knob svg { filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.7)); }
+.k-track { stroke: #0e0e10; stroke-width: 3.2; }
+.k-ptr { stroke: #f2f2f4; stroke-width: 2.6; }
+.knob.active .k-bg, .knob:hover .k-bg { stroke: #55575e; }
+.k-value { color: #7d8088; }
+
+/* ---------- Faders con ranura y tapa ---------- */
+.f-track {
+  background: #050506 !important;
+  border: 1px solid #000 !important;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.9), 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+.f-thumb {
+  background: linear-gradient(180deg, #4a4b51 0%, #2a2b2f 48%, #1b1c1f 52%, #34353a 100%) !important;
+  border: 1px solid #000 !important;
+  border-radius: 4px !important;
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.15) !important;
+}
+.f-mark { background: #4a4c53 !important; }
+
+/* ---------- Pestañas, campos y menús ---------- */
+.mode-tabs { background: #0e0e10 !important; border: 1px solid #000; border-radius: 7px; padding: 2px; box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.8); }
+.mode-tab { border-radius: 5px !important; }
+.mode-tab.active {
+  background: var(--rubber) !important; color: #fff;
+  box-shadow: var(--rubber-shadow), inset 0 -2px 0 var(--b);
+}
+.inp, .sel, select, input[type=text], input[type=search], input[type=number] {
+  background-color: #0e0e10; border: 1px solid #000; border-radius: 5px;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.7), 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+.inp:focus, .sel:focus, input:focus, select:focus { outline: none; border-color: #ff7a1a; box-shadow: 0 0 0 2px rgba(255, 122, 26, 0.25); }
+select option { background: #18191b; color: var(--text); }
+
+.drawer, .dialog, .man, .menu, .toast {
+  background: #18191c !important;
+  border: 1px solid #000 !important;
+  box-shadow: var(--bevel), 0 20px 50px rgba(0, 0, 0, 0.7);
+}
+.tooltip {
+  background: #232428 !important; color: var(--text) !important;
+  border: 1px solid #000 !important; border-radius: 6px !important;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.6) !important;
+}
+.tip-key { color: var(--muted) !important; }
+.tip-key kbd, kbd { background: #2a2b2f; color: var(--text); border-color: #0b0b0c; }
+
+/* Biblioteca: estilo navegador de pistas de reproductor */
+.lib-table-wrap { background: #0f0f11 !important; border: 1px solid #000 !important; box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.8); }
+.lib-table th { background: #1b1c1f !important; color: #8d9098; border-bottom: 1px solid #000; }
+.lib-table tbody tr:nth-child(even) td { background: rgba(255, 255, 255, 0.015); }
+.lib-table tbody tr:hover td { background: rgba(255, 122, 26, 0.08); }
+.side-item.active { background: #2a2b2f !important; box-shadow: inset 3px 0 0 var(--b); }
+
+.deck-badge { border-radius: 5px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 0 10px color-mix(in srgb, var(--deck) 40%, transparent); }
+.pill { background: #121214; border-color: #000; }
+
+/* Barras de desplazamiento discretas */
+* { scrollbar-width: thin; scrollbar-color: #3a3b41 transparent; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: #34353a; border-radius: 6px; }
+::-webkit-scrollbar-track { background: transparent; }

@@ -26,7 +26,7 @@ export class AutoDJView {
     this.fileInput.addEventListener('change', () => { this.addFiles([...this.fileInput.files]); this.fileInput.value = ''; });
 
     const controls = el('div', { class: 'adj-controls' },
-      this.startBtn,
+      this.startBtn, app.helpBtn?.('autodj'),
       el('div', { class: 'adj-opts' },
         el('label', { class: 'adj-opt' }, 'Cada canción', sel('songLen', [['45', '45 s'], ['60', '1 min'], ['90', '1:30'], ['120', '2 min'], ['180', '3 min'], ['0', 'Entera']], 'Cuánto suena cada canción antes de empezar a mezclar la siguiente (siempre en un inicio de frase). «Entera» espera casi al final.')),
         el('label', { class: 'adj-opt' }, 'Mezcla', sel('bars', [['8', '8 compases'], ['16', '16 compases'], ['32', '32 compases']], 'Cuánto dura cada mezcla cuando las canciones encajan. Con tonos poco compatibles se acorta sola.')),

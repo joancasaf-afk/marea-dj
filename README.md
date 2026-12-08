@@ -41,7 +41,28 @@ Pasa el ratón sobre cualquier control para ver qué hace y su atajo. Doble clic
 | Crossfader | ← → (↓ = centro) | |
 | Deshacer / rehacer ajuste de pista | Ctrl/⌘+Z · Ctrl/⌘+Mayús+Z | |
 
+## 📖 Manual dentro de la app
+Botón **📖 Manual** (arriba), tecla **?** o los botones **?** de cada zona: explica para qué sirve cada control, técnicas de mezcla paso a paso, glosario de DJ, atajos y solución de problemas, con buscador.
+
+## Funciones profesionales
+- **⏺ Grabar** la sesión (todo lo que sale por el master); la grabación entra en la biblioteca y se descarga.
+- **Loop roll con slip** (botón ROLL en los pads): repite 1/16–8 beats mientras mantienes y, al soltar, la canción sigue donde estaría.
+- **FRENO** de vinilo.
+- Columna **Encaje** (★) en la biblioteca: qué canciones encajan mejor con la que suena.
+- **📁 Añadir carpeta** de golpe.
+- **🕘 Historial** de pinchadas (canciones que sonaron 30 s o más al público), copiable y guardable como lista.
+- Aviso antes de cerrar la página si hay música sonando o grabando.
+
 ## Novedades: Auto DJ y Estudio
+
+### 🎧 Sesiones DJ (tu playlist de DJ con transiciones)
+1. En **Colección**, marca con ☐ las canciones que quieras (o la casilla de la cabecera para marcar todas).
+2. Pulsa **🎧 Crear sesión DJ**.
+3. La app **ordena** las canciones para que cada una encaje con la siguiente (tempo cercano y tonos compatibles; la primera que marcaste abre la sesión) y **planifica cada transición** de antemano: dónde sale una y entra la otra (en inicio de frase), técnica (cambio de graves, filtro, eco o fundido), compases y ajuste de tempo.
+4. Cada transición lleva una **nota de 1 a 5 ★** con el motivo, y puedes cambiar su estilo o duración. También puedes reordenar, quitar canciones o elegir cuánto suena cada una.
+5. **▶ Pinchar sesión** la pincha en directo con el Auto DJ, tal como está planificada. **⇪ Exportar mezcla continua** crea un único archivo WAV con toda la sesión mezclada (se añade a la biblioteca y se puede descargar).
+
+Las sesiones se guardan y aparecen en **🎧 Sesiones DJ**.
 
 ### 🎛 Auto DJ (te hace la faena de DJ)
 En la biblioteca, pulsa **🎛 Auto DJ**. Suelta tus canciones en la zona de la cola (o usa «＋ → Cola Auto DJ» en la colección) y pulsa **▶ Iniciar Auto DJ**.

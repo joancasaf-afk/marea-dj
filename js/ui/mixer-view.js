@@ -65,11 +65,11 @@ export class MixerView {
     this.limBtn.addEventListener('click', () => app.setSetting('audio.limiter', !app.settings.audio.limiter));
     this.cueInfo = el('div', { class: 'cue-info' });
     const center = el('div', { class: 'mix-center' },
-      el('div', { class: 'center-label', text: 'MASTER' }),
+      el('div', { class: 'center-label' }, 'MASTER ', this.app.helpBtn?.('mezclador', 'Manual: qué hace cada control del mezclador')),
       this.masterMeter.el,
       new Knob(R, 'master.vol', { label: 'MASTER', fmt: fmtPct, tip: 'Volumen de la salida principal' }).el,
       this.limBtn,
-      el('div', { class: 'center-label', text: 'AURICULARES' }),
+      el('div', { class: 'center-label' }, 'AURICULARES ', this.app.helpBtn?.('auriculares')),
       new Knob(R, 'phones.mix', { label: 'CUE ↔ MST', size: 'sm', bipolar: true, tip: 'Qué oyes en los auriculares: a la izquierda solo la preescucha (CUE), a la derecha el master.' }).el,
       new Knob(R, 'phones.vol', { label: 'VOL', size: 'sm', fmt: fmtPct, tip: 'Volumen de los auriculares' }).el,
       this.cueInfo);
@@ -91,7 +91,7 @@ export class MixerView {
     this.fxBpm = el('span', { class: 'fx-bpm', 'data-tip': 'BPM usado para sincronizar los efectos' });
     const fx = el('div', { class: 'fx' },
       el('div', { class: 'fx-head' },
-        el('span', { class: 'sec-title', text: 'Efectos' }),
+        el('span', { class: 'sec-title', text: 'Efectos' }), app.helpBtn?.('efectos'),
         el('div', { class: 'seg', 'data-tip': 'Dónde se aplican los efectos: Deck A, Deck B o toda la salida master' },
           ctlButton(R, 'fx.toA', 'A', { cls: 'btn-seg' }), ctlButton(R, 'fx.toB', 'B', { cls: 'btn-seg' }), ctlButton(R, 'fx.toM', 'MASTER', { cls: 'btn-seg' })),
         this.fxBpm,

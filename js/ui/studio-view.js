@@ -64,7 +64,7 @@ export class StudioView {
       if (await confirmDialog({ title: 'Borrar canción', message: `¿Borrar «${this.p.name}» del Estudio? No se puede deshacer. Si la exportaste, la pista de la biblioteca se conserva.`, confirm: 'Borrar' })) s.deleteCurrent();
     } }, '🗑');
     const bar1 = el('div', { class: 'st-bar' },
-      el('span', { class: 'st-label', text: 'Canción' }), this.projSel, this.nameInp, delBtn,
+      this.app.helpBtn?.('estudio', 'Manual del Estudio: cómo crear una canción paso a paso'), el('span', { class: 'st-label', text: 'Canción' }), this.projSel, this.nameInp, delBtn,
       el('span', { class: 'st-sep' }),
       el('span', { class: 'st-label', text: 'Bases' }), genreSel,
       el('label', { class: 'chk', 'data-tip': 'Crea solo la batería, sin bajo, acordes ni melodía' }, drumsOnly, 'Solo ritmo'),
@@ -141,7 +141,7 @@ export class StudioView {
     const p = this.p, s = this.s;
     const g = this.grid;
     g.innerHTML = '';
-    g.style.gridTemplateColumns = `130px repeat(${p.tracks.length}, minmax(88px, 1fr))`;
+    g.style.gridTemplateColumns = `104px repeat(${p.tracks.length}, minmax(64px, 1fr))`;
     g.append(el('div', { class: 'st-ghead' }, el('span', { class: 'st-label', text: 'Escenas' })));
     for (const t of p.tracks) {
       const vol = el('input', { type: 'range', min: 0, max: 1, step: 0.01, value: t.vol, class: 'st-range', 'aria-label': `Volumen ${t.name}` });

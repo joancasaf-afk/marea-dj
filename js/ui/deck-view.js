@@ -3,7 +3,7 @@
  * beat jump, edición de cuadrícula y columna de tempo.
  */
 import { el, fmtTime, keyName, wheelCode, escapeHtml } from '../core/utils.js';
-import { LOOP_SIZES, JUMP_SIZES, PITCH_RANGES, HOTCUE_COLORS } from '../deck/deck.js';
+import { LOOP_SIZES, JUMP_SIZES, PITCH_RANGES, HOTCUE_COLORS, ROLL_LABELS } from '../deck/deck.js';
 import { ctlButton, bindButton, Fader } from './widgets.js';
 import { Overview } from './waveform.js';
 
@@ -23,7 +23,7 @@ export class DeckView {
     const head = el('header', { class: 'deck-head' },
       el('div', { class: 'deck-badge', text: id }),
       el('div', { class: 'deck-title' }, this.titleEl, this.artistEl),
-      this.loadedLed, this.ejectBtn);
+      this.loadedLed, app.helpBtn?.('decks', 'Manual: para qué sirve cada parte del deck'), this.ejectBtn);
 
     // --- Lecturas ---
     const ro = (label, tip) => {
@@ -52,7 +52,8 @@ export class DeckView {
     const transport = el('div', { class: 'transport' }, cueBtn, playBtn,
       el('div', { class: 'transport-small' },
         B('start', '⏮', 'Volver al inicio de la pista (sin detener)'),
-        B('stop', '⏹', 'Detener: pausa y vuelve al inicio')));
+        B('stop', '⏹', 'Detener: pausa y vuelve al inicio'),
+        B('brake', 'FRENO', 'Freno de vinilo: la canción se para frenando en un segundo. Efecto clásico para cortar una canción en seco.', 'btn-brake')));
 
     const modes = el('div', { class: 'mode-row' },
       B('sync', 'SYNC', 'Iguala el BPM con el otro deck y alinea los beats al reproducir. Vuelve a pulsar para desactivar.', 'btn-sync'),
@@ -68,13 +69,19 @@ export class DeckView {
         el('span', { class: 'pad-n', text: String(i + 1) }), el('span', { class: 'pad-t', text: '' }));
       b.style.setProperty('--pad', HOTCUE_COLORS[i]);
       bindButton(b, R, `${id}.hc${i + 1}`, {
-        onPressExtra: (e) => { if (e.shiftKey) { deck.deleteHotcue(i); return false; } return true; },
+        onPressExtra: (e) => { if (e.shiftKey && deck.padMode === 'hotcue') { deck.deleteHotcue(i); return false; } return true; },
       });
-      b.addEventListener('contextmenu', (e) => { e.preventDefault(); deck.deleteHotcue(i); });
+      b.addEventListener('contextmenu', (e) => { e.preventDefault(); if (deck.padMode === 'hotcue') deck.deleteHotcue(i); });
       this.hcButtons.push(b);
       hcGrid.append(b);
     }
-    const hcSec = el('div', { class: 'section' }, el('div', { class: 'sec-title' }, 'Hot Cues'), hcGrid);
+    this.padTitle = el('span', { text: 'Hot Cues' });
+    const hcSec = el('div', { class: 'section' },
+      el('div', { class: 'sec-title sec-flex' }, this.padTitle,
+        el('span', { class: 'sec-tools' },
+          ctlButton(R, `${id}.padMode`, 'ROLL', { cls: 'btn-xxs btn-mode', tip: 'Cambia los pads a LOOP ROLL: mientras mantienes un pad repite un trozo de 1/16 a 8 beats; al soltar, la canción sigue como si nada (slip).' }),
+          app.helpBtn?.('pads'))),
+      hcGrid);
 
     // --- Loops + beat jump ---
     const loopRow = el('div', { class: 'loop-row' },
@@ -93,7 +100,7 @@ export class DeckView {
       B('jumpBack', '◀◀', 'Beat jump: retrocede el tamaño elegido (mueve también el loop activo)'),
       this.jumpSel,
       B('jumpFwd', '▶▶', 'Beat jump: avanza el tamaño elegido (mueve también el loop activo)'));
-    const loopSec = el('div', { class: 'section' }, el('div', { class: 'sec-title' }, 'Loop · Beat jump'), loopRow, loopRow2, jumpRow);
+    const loopSec = el('div', { class: 'section' }, el('div', { class: 'sec-title sec-flex' }, el('span', { text: 'Loop · Beat jump' }), app.helpBtn?.('loops')), loopRow, loopRow2, jumpRow);
 
     // --- Cuadrícula ---
     this.bpmInput = el('input', { class: 'inp bpm-inp', type: 'number', step: '0.01', min: '40', max: '300', 'aria-label': 'BPM de la pista', 'data-tip': 'Escribe el BPM correcto y pulsa Intro' });
@@ -161,10 +168,15 @@ export class DeckView {
       this.artistEl.textContent = 'Arrastra una pista desde la biblioteca o pulsa ' + d.id + ' en su fila';
     }
     // hot cues
+    const roll = d.padMode === 'roll';
+    this.padTitle.textContent = roll ? 'Loop roll (mantén pulsado)' : 'Hot Cues';
+    this.el.classList.toggle('pads-roll', roll);
     this.hcButtons.forEach((b, i) => {
       const c = t?.hotcues?.[i];
-      b.classList.toggle('set', !!c);
-      b.querySelector('.pad-t').textContent = c ? fmtTime(c.t) : '';
+      b.classList.toggle('set', !roll && !!c);
+      b.querySelector('.pad-n').textContent = roll ? ROLL_LABELS[i] : String(i + 1);
+      b.querySelector('.pad-t').textContent = roll ? 'beat' : c ? fmtTime(c.t) : '';
+      b.dataset.tip = roll ? `Loop roll de ${ROLL_LABELS[i]} beat mientras lo mantienes. Al soltar, la canción continúa en su sitio.` : `Hot Cue ${i + 1}: vacío = guardar posición; lleno = saltar. Mayús+clic o clic derecho = borrar.`;
     });
     if (document.activeElement !== this.bpmInput) this.bpmInput.value = d.bpm ? d.bpm.toFixed(2) : '';
     this.rangeSel.value = String(d.range);

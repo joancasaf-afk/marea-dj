@@ -4,6 +4,11 @@
 import { el, fmtTime, keyName, wheelCode, keysCompatible, escapeHtml } from '../core/utils.js';
 import { confirmDialog } from './overlay.js';
 import { AutoDJView } from './autodj-view.js';
+import { DJSetView } from './djset-view.js';
+import { PlayHistory } from './history-view.js';
+import { compatScore } from '../autodj/planner.js';
+
+const starsOf = (v) => { const n = Math.round(v); return el('span', { class: 'match-stars', text: '★'.repeat(n) + '☆'.repeat(5 - n) }); };
 
 const COLS = [
   { key: 'title', label: 'Título' },
@@ -11,6 +16,7 @@ const COLS = [
   { key: 'bpm', label: 'BPM', num: true },
   { key: 'key', label: 'Tono' },
   { key: 'duration', label: 'Duración', num: true },
+  { key: 'match', label: 'Encaje', num: true },
   { key: 'addedAt', label: 'Añadida', num: true },
 ];
 
@@ -23,9 +29,12 @@ export class LibraryView {
     this.listId = app.settings.ui.list || 'all';
     this.query = '';
     this.selectedId = null;
+    this.checked = new Set(); // canciones marcadas para una sesión DJ
 
     // --- Barra lateral ---
     this.collectionItem = el('button', { class: 'side-item', type: 'button', onclick: () => this.selectList('all') });
+    this.histItem = el('button', { class: 'side-item', type: 'button', onclick: () => this.selectList('history'), 'data-tip': 'Las canciones que has pinchado, con hora' });
+    this.setItem = el('button', { class: 'side-item side-auto', type: 'button', onclick: () => this.selectList('djset'), 'data-tip': 'Elige canciones y la app te arma una sesión de DJ con las mejores transiciones' });
     this.autoItem = el('button', { class: 'side-item side-auto', type: 'button', onclick: () => this.selectList('autodj'), 'data-tip': 'El Auto DJ pincha tu cola y mezcla cada canción con la siguiente, y anota cada transición.' });
     this.plList = el('div', { class: 'pl-list' });
     this.newPlInput = el('input', { class: 'inp', type: 'text', placeholder: 'Nombre de la lista', maxlength: 60, 'aria-label': 'Nombre de la nueva lista' });
@@ -41,6 +50,8 @@ export class LibraryView {
     const side = el('aside', { class: 'lib-side' },
       el('div', { class: 'sec-title', text: 'Biblioteca' }),
       this.collectionItem,
+      this.setItem,
+      this.histItem,
       this.autoItem,
       el('div', { class: 'sec-title', text: 'Listas' }),
       this.plList,
@@ -51,17 +62,27 @@ export class LibraryView {
     this.search = el('input', { class: 'inp search', type: 'search', placeholder: 'Buscar título, artista, BPM o tono…', 'aria-label': 'Buscar en la biblioteca' });
     this.search.addEventListener('input', () => { this.query = this.search.value.trim().toLowerCase(); this.renderRows(); });
     this.search.addEventListener('keydown', (e) => e.stopPropagation());
+    this.dirInput = el('input', { type: 'file', multiple: true, webkitdirectory: true, hidden: true });
+    this.dirInput.addEventListener('change', () => {
+      const files = [...this.dirInput.files].filter((f) => /\.(mp3|wav|wave|ogg|oga|opus|flac|m4a|aac|aif|aiff|webm)$/i.test(f.name));
+      this.dirInput.value = '';
+      if (!files.length) { app.notify('En esa carpeta no hay archivos de audio.', 'warn'); return; }
+      app.importFiles(files);
+    });
     this.fileInput = el('input', { type: 'file', multiple: true, accept: 'audio/*,.mp3,.wav,.ogg,.oga,.opus,.flac,.m4a,.aac,.aif,.aiff,.webm', hidden: true });
     this.fileInput.addEventListener('change', () => { app.importFiles([...this.fileInput.files]); this.fileInput.value = ''; });
     this.status = el('span', { class: 'lib-status' });
     this.compatToggle = el('label', { class: 'chk', 'data-tip': 'Resalta las pistas con BPM cercano (±6 %) y tono compatible con el deck que suena.' },
       el('input', { type: 'checkbox', checked: app.settings.highlightCompatible ? true : null, onchange: (e) => { app.setSetting('highlightCompatible', e.target.checked); this.renderRows(); } }),
       'Resaltar compatibles');
+    this.makeSetBtn = el('button', { class: 'btn btn-auto', type: 'button', hidden: true, onclick: () => this.createSet(), 'data-tip': 'Ordena las canciones marcadas y prepara todas las transiciones' });
+    this.clearChecks = el('button', { class: 'btn btn-xs', type: 'button', hidden: true, onclick: () => { this.checked.clear(); this.renderRows(); this.renderChecks(); } }, 'Desmarcar');
     this.demoBtn = el('button', { class: 'btn', type: 'button', onclick: () => app.addDemoTracks(), 'data-tip': 'Genera dos pistas de práctica originales (sin copyright) directamente en tu navegador.' }, '✦ Pistas demo');
     const toolbar = el('div', { class: 'lib-toolbar' },
       this.search,
       el('button', { class: 'btn btn-primary', type: 'button', onclick: () => this.fileInput.click(), 'data-tip': 'Añadir archivos de audio desde tu ordenador (también puedes arrastrarlos aquí)' }, '+ Añadir archivos'),
-      this.fileInput, this.demoBtn, this.compatToggle, this.status);
+      el('button', { class: 'btn', type: 'button', onclick: () => this.dirInput.click(), 'data-tip': 'Añade de golpe todas las canciones de una carpeta (y sus subcarpetas)' }, '📁 Añadir carpeta'), this.dirInput,
+      app.helpBtn?.('biblioteca'), this.fileInput, this.makeSetBtn, this.clearChecks, this.demoBtn, this.compatToggle, this.status);
 
     // --- Tabla ---
     this.thead = el('thead');
@@ -70,9 +91,11 @@ export class LibraryView {
     this.tableWrap = el('div', { class: 'lib-table-wrap' }, el('table', { class: 'lib-table' }, this.thead, this.tbody), this.empty);
     this.listTitle = el('div', { class: 'list-title' });
     this.autoView = new AutoDJView(app);
+    this.setView = new DJSetView(app);
+    this.history = new PlayHistory(app);
     this.toolbar = toolbar;
     this.el = el('section', { class: 'library', 'aria-label': 'Biblioteca musical' },
-      side, el('div', { class: 'lib-main' }, toolbar, this.listTitle, this.tableWrap, this.autoView.el));
+      side, el('div', { class: 'lib-main' }, toolbar, this.listTitle, this.tableWrap, this.autoView.el, this.setView.el, this.history.el));
     app.autodj.on('change', () => this.renderSide());
 
     // soltar archivos del sistema
@@ -112,19 +135,31 @@ export class LibraryView {
 
   renderSide() {
     const lib = this.lib;
-    const auto = this.listId === 'autodj';
+    const isSet = this.listId === 'djset';
+    const isHist = this.listId === 'history';
+    const auto = this.listId === 'autodj' || isSet || isHist;
+    this.histItem.textContent = `🕘 Historial (${this.history.entries.length})`;
+    this.histItem.classList.toggle('active', isHist);
+    const hHidden = this.history.el.hidden;
+    this.history.el.hidden = !isHist;
+    if (isHist && hHidden) this.history.render();
     const a = this.app.autodj;
+    this.setItem.textContent = `🎧 Sesiones DJ (${this.setView.sets.length})`;
+    this.setItem.classList.toggle('active', isSet);
+    const wasHidden = this.setView.el.hidden;
+    this.setView.el.hidden = !isSet;
+    if (isSet && wasHidden) this.setView.refresh();
     this.autoItem.textContent = `🎛 Auto DJ${a.active ? ' · en marcha' : ''} (${a.queue.length} en cola)`;
-    this.autoItem.classList.toggle('active', auto);
+    this.autoItem.classList.toggle('active', this.listId === 'autodj');
     this.autoItem.classList.toggle('running', a.active);
-    this.autoView.el.hidden = !auto;
+    this.autoView.el.hidden = this.listId !== 'autodj';
     this.toolbar.hidden = auto;
     this.listTitle.hidden = auto;
     this.tableWrap.hidden = auto;
     this.collectionItem.textContent = `♪ Colección (${lib.tracks.size})`;
     this.collectionItem.classList.toggle('active', this.listId === 'all');
     this.plList.innerHTML = '';
-    if (this.listId !== 'all' && this.listId !== 'autodj' && !lib.playlists.has(this.listId)) this.listId = 'all';
+    if (!['all', 'autodj', 'djset', 'history'].includes(this.listId) && !lib.playlists.has(this.listId)) this.listId = 'all';
     for (const p of [...lib.playlists.values()].sort((a, b) => a.createdAt - b.createdAt)) {
       const name = el('span', { class: 'pl-name', text: `${p.name} (${p.trackIds.length})` });
       const item = el('div', { class: 'side-item pl' + (this.listId === p.id ? ' active' : ''), tabindex: 0, role: 'button', 'data-tip': 'Clic: abrir · Doble clic: renombrar · Arrastra pistas aquí para añadirlas' },
@@ -158,7 +193,9 @@ export class LibraryView {
   }
 
   renderHead() {
-    const tr = el('tr', {}, el('th', { class: 'c-load', text: 'Cargar' }));
+    const all = el('input', { type: 'checkbox', 'aria-label': 'Marcar todas las visibles', 'data-tip': 'Marcar todas las canciones visibles' });
+    all.addEventListener('change', () => { for (const t of this._rows()) { if (all.checked) this.checked.add(t.id); else this.checked.delete(t.id); } this.renderRows(); this.renderChecks(); });
+    const tr = el('tr', {}, el('th', { class: 'c-chk' }, all), el('th', { class: 'c-load', text: 'Cargar' }));
     for (const c of COLS) {
       const th = el('th', { class: `c-${c.key} sortable`, 'aria-sort': this.sort.key === c.key ? (this.sort.dir > 0 ? 'ascending' : 'descending') : 'none', tabindex: 0 },
         c.label, this.sort.key === c.key ? (this.sort.dir > 0 ? ' ▲' : ' ▼') : '');
@@ -178,7 +215,32 @@ export class LibraryView {
     this.thead.append(tr);
   }
 
+  /** 0-5: encaje de una pista con la que suena (tempo cercano y tono compatible) */
+  _match(t, ref) {
+    if (!ref?.track || t.status !== 'ready' || ref.track.id === t.id) return -1;
+    return Math.max(0, Math.min(5, compatScore(ref.track, ref.effectiveBpm, ref.effectiveKey, t) / 16 * 5));
+  }
+
   visibleIds() { return this._rows().map((t) => t.id); }
+
+  renderChecks() {
+    const n = this.checked.size;
+    this.makeSetBtn.hidden = n < 2;
+    this.clearChecks.hidden = n < 1;
+    this.makeSetBtn.textContent = `🎧 Crear sesión DJ (${n})`;
+  }
+
+  createSet() {
+    // respeta el orden en que aparecen en la tabla; la primera marcada abre la sesión
+    const ids = this._rows().map((t) => t.id).filter((id) => this.checked.has(id));
+    for (const id of this.checked) if (!ids.includes(id)) ids.push(id);
+    if (ids.length < 2) { this.app.notify('Marca al menos dos canciones.', 'info'); return; }
+    this.setView.create(ids);
+    this.checked.clear();
+    this.selectList('djset');
+    this.renderChecks();
+    this.el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 
   _rows() {
     const lib = this.lib;
@@ -191,7 +253,8 @@ export class LibraryView {
       list = list.filter((t) => `${t.title} ${t.artist} ${t.album} ${t.fileName} ${t.bpm ? t.bpm.toFixed(0) : ''} ${keyName(t.keyIndex)} ${wheelCode(t.keyIndex)}`.toLowerCase().includes(q));
     }
     const { key, dir } = this.sort;
-    const val = (t) => key === 'key' ? (t.keyIndex >= 0 ? parseInt(wheelCode(t.keyIndex)) * 2 + (wheelCode(t.keyIndex).endsWith('B') ? 1 : 0) : 999)
+    const ref = key === 'match' ? this._reference() : null;
+    const val = (t) => key === 'match' ? -this._match(t, ref) * dir * dir : key === 'key' ? (t.keyIndex >= 0 ? parseInt(wheelCode(t.keyIndex)) * 2 + (wheelCode(t.keyIndex).endsWith('B') ? 1 : 0) : 999)
       : key === 'title' || key === 'artist' ? (t[key] || '').toLowerCase() : (t[key] || 0);
     if (!(pl && key === 'addedAt')) {
       list = [...list].sort((a, b) => { const va = val(a), vb = val(b); return va < vb ? -dir : va > vb ? dir : 0; });
@@ -256,12 +319,14 @@ export class LibraryView {
       draggable: 'true',
       dataset: { id: t.id },
     },
+      el('td', { class: 'c-chk' }, el('input', { type: 'checkbox', checked: this.checked.has(t.id) ? true : null, 'aria-label': `Marcar ${t.title} para una sesión DJ`, onclick: (e) => e.stopPropagation(), onchange: (e) => { if (e.target.checked) this.checked.add(t.id); else this.checked.delete(t.id); this.renderChecks(); } })),
       el('td', { class: 'c-load' }, loadBtn('A'), loadBtn('B')),
       el('td', { class: 'c-title', title: t.fileName }, t.title || t.fileName, t.demo ? el('span', { class: 'tag', text: 'demo' }) : null),
       el('td', { class: 'c-artist', text: t.artist || '—' }),
       el('td', { class: 'c-bpm num', text: t.bpm ? t.bpm.toFixed(2) : statusTxt || '—' }),
       keyCell,
       el('td', { class: 'c-duration num', text: t.duration ? fmtTime(t.duration) : '—' }),
+      el('td', { class: 'c-match', 'data-tip': ref ? `Cómo encaja con «${ref.track.title}» (Deck ${ref.id}): tempo y tono` : 'Carga o pon a sonar una canción para ver qué otras encajan con ella' }, ref && ready && ref.track?.id !== t.id ? starsOf(this._match(t, ref)) : '—'),
       el('td', { class: 'c-addedAt num', text: new Date(t.addedAt).toLocaleDateString() }),
       actions);
     if (ref && ref.track?.id !== t.id && ready) {

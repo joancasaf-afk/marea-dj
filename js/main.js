@@ -3,7 +3,7 @@
  * La lógica de audio (js/audio), de decks (js/deck), de biblioteca (js/library),
  * la entrada (js/input, js/midi) y la interfaz (js/ui) están separadas en módulos.
  */
-import { el, $, debounce } from './core/utils.js';
+import { el, $, debounce, fmtTime } from './core/utils.js';
 import { ControlRegistry } from './core/controls.js';
 import { TrackHistory } from './core/history.js';
 import { AudioEngine } from './audio/engine.js';
@@ -24,6 +24,8 @@ import { LibraryView } from './ui/library-view.js';
 import { SettingsView } from './ui/settings-view.js';
 import { Onboarding, Practice } from './ui/guide.js';
 import { AutoDJ } from './autodj/autodj.js';
+import { Manual } from './ui/manual.js';
+import { SessionRecorder } from './audio/recorder.js';
 import { Studio } from './studio/studio.js';
 import { StudioView } from './ui/studio-view.js';
 import { FX_LANES, LANE_NAMES } from './studio/synth.js';
@@ -108,6 +110,10 @@ class App {
     await this.library.load();
     this.library.on('error', (t, msg) => notify(`No se pudo leer «${t.fileName}»: ${msg}. Prueba con MP3, WAV, OGG o FLAC.`, 'error', 7000));
 
+    await this.libraryView.setView.load();
+    await this.libraryView.history.load();
+    setInterval(() => this.libraryView.history.tick(), 1000);
+    this.libraryView.renderSide();
     await this.restoreSession();
     this.bindGlobal();
     this.loop();
@@ -118,6 +124,11 @@ class App {
 
   // ---------- Layout ----------
   buildLayout() {
+    this.manual = new Manual(this);
+    this.helpBtn = (id, tip = 'Abre el manual en esta parte: qué es y para qué sirve cada control') =>
+      el('button', { class: 'help-btn', type: 'button', 'aria-label': 'Ayuda', 'data-tip': tip, onclick: (e) => { e.stopPropagation(); this.manual.open(id); } }, '?');
+    this.recorder = new SessionRecorder(this.engine);
+    this.recBtn = el('button', { class: 'btn btn-rec', type: 'button', 'data-tip': 'Graba todo lo que sale por el master. Al parar, la grabación se añade a la biblioteca y puedes descargarla.', onclick: () => this.toggleRecording() }, '⏺ Grabar');
     const root = $('#app');
     root.innerHTML = '';
 
@@ -139,9 +150,9 @@ class App {
       this.phase,
       el('div', { class: 'tb-actions' },
         this.autoPill = el('button', { class: 'pill pill-auto', type: 'button', onclick: () => { this.libraryView.selectList('autodj'); this.libraryView.el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 'data-tip': 'Auto DJ: abre la cola y la lista de transiciones' }, '🎛 Auto DJ'),
-        this.audioPill, this.midiPill,
+        this.recBtn, this.audioPill, this.midiPill,
         el('button', { class: 'btn', type: 'button', onclick: () => this.practice.toggle(), 'data-tip': 'Ejercicio guiado para hacer tu primera mezcla' }, '🎓 Práctica'),
-        el('button', { class: 'btn', type: 'button', onclick: () => this.onboarding.start(), 'data-tip': 'Volver a ver la guía de inicio' }, '? Guía'),
+        el('button', { class: 'btn', type: 'button', onclick: () => this.manual.open('inicio'), 'data-tip': 'Manual: para qué sirve cada cosa, técnicas de mezcla y glosario (tecla ?)' }, '📖 Manual'),
         el('button', { class: 'btn', type: 'button', onclick: () => this.settingsView.toggle(), 'data-tip': 'Audio, auriculares, atajos de teclado, MIDI y datos' }, '⚙ Ajustes')));
 
     // Formas de onda ampliadas
@@ -174,7 +185,7 @@ class App {
     const sfxVol = el('input', { type: 'range', min: 0, max: 1, step: 0.01, value: this.registry.get('sfx.vol'), class: 'st-range', 'aria-label': 'Volumen de la botonera' });
     sfxVol.addEventListener('input', () => this.registry.set('sfx.vol', Number(sfxVol.value)));
     this.sfxPanel = el('section', { class: 'sfx', 'aria-label': 'Botonera de efectos' },
-      el('span', { class: 'sec-title', text: '🔊 Botonera' }),
+      el('span', { class: 'sec-title', text: '🔊 Botonera' }), this.helpBtn('botonera'),
       ...FX_LANES.map((l) => ctlButton(this.registry, `sfx.${l}`, LANE_NAMES[l], { cls: 'btn-sfx', tip: 'Dispara el efecto al momento por la salida master. Asignable a teclas (Ajustes → Teclado) o a tu controlador MIDI.' })),
       el('label', { class: 'st-field', 'data-tip': 'Volumen de los efectos de la botonera' }, 'Vol.', sfxVol));
     root.append(topbar, this.learnBanner, waves, consoleEl, this.sfxPanel, this.libraryView.el, this.studioView.el, this.settingsView.el, this.practice.el);
@@ -184,6 +195,41 @@ class App {
       d.on('state', () => this.saveSession());
     }
     this.renderTopbar();
+  }
+
+  async toggleRecording() {
+    const r = this.recorder;
+    try {
+      if (!r.recording) {
+        await this.engine.resume();
+        r.start();
+        this.notify('Grabando la salida master. Pulsa «⏹ Parar» para terminar.', 'info', 3000);
+      } else {
+        const file = await r.stop();
+        if (!file || !file.size) { this.notify('La grabación está vacía.', 'warn'); return; }
+        this.lastRecording = file;
+        await this.importFiles([file]);
+        this.notify(`Grabación guardada en la biblioteca (${Math.round(file.size / 1048576)} MB).`, 'info', 5000);
+        try {
+          const url = URL.createObjectURL(file);
+          const a = el('a', { href: url, download: file.name });
+          document.body.append(a); a.click(); a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 5000);
+        } catch {}
+      }
+    } catch (e) {
+      this.notify('No se pudo grabar: ' + e.message, 'error');
+    }
+    this.renderRec();
+  }
+
+  renderRec() {
+    const r = this.recorder;
+    if (!r) return;
+    const on = r.recording;
+    const t = on ? `⏹ Parar ${fmtTime(r.elapsed)}` : '⏺ Grabar';
+    if (this.recBtn.textContent !== t) this.recBtn.textContent = t;
+    this.recBtn.classList.toggle('on', on);
   }
 
   setMode(mode, initial = false) {
@@ -394,13 +440,20 @@ class App {
       } else if (mod && (e.key === 'y' || e.key === 'Y')) {
         e.preventDefault();
         this._lastEditedDeck()?.redo();
+      } else if (e.key === '?' && !mod) {
+        e.preventDefault();
+        this.manual.toggle('atajos');
       } else if (e.key === 'Escape') {
         if (this.midi.learning) this.midi.stopLearn();
         else if (!this.settingsView.el.hidden) this.settingsView.close();
       }
     });
 
-    window.addEventListener('beforeunload', () => { this.saveSession.flush(); this.saveSettings.flush(); });
+    window.addEventListener('beforeunload', (e) => {
+      this.saveSession.flush(); this.saveSettings.flush();
+      // proteger una sesión en directo de un cierre accidental
+      if (Object.values(this.decks).some((d) => d.playing) || this.recorder?.recording || this.studio?.pos.playing) { e.preventDefault(); e.returnValue = ''; }
+    });
     document.addEventListener('visibilitychange', () => { if (document.hidden) { this.saveSession.flush(); } });
     // evitar que el navegador abra el archivo si se suelta fuera de una zona válida
     window.addEventListener('dragover', (e) => e.preventDefault());
@@ -472,6 +525,7 @@ class App {
       }
       if (now - lastFx > 500) { lastFx = now; this.updateFxBpm(); }
       if (now - lastSync > 100) {
+        this.renderRec();
         lastSync = now;
         this.sync.tick(now);
         this.libraryView.autoView.frame();
