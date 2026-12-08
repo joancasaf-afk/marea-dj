@@ -6,7 +6,7 @@
  *  - renderMix: exporta la sesión completa como una única mezcla continua (WAV), renderizada
  *    sin conexión con precisión de muestra: tempo igualado, cambio de graves, filtros, eco y crossfade.
  */
-import { planTransition, tempoMatch, soundBounds, STYLE_SHORT } from './planner.js';
+import { planTransition, tempoMatch, soundBounds, automation, bridgeTempo, STYLE_SHORT } from './planner.js';
 import { keysCompatible, shiftKey } from '../core/utils.js';
 
 // ---------- Orden ----------
@@ -52,6 +52,7 @@ export function quality(p) {
   const ap = Math.abs(p.pitch || 0);
   if (p.style === 'fade') { s = 2; why.push('sin BPM fiable: fundido'); }
   else if (p.style === 'echo') { s = 3; why.push('tempos muy distintos: salida con eco'); }
+  else if (p.bridge) { s -= 1; why.push(`tempos lejanos: puente de tempo (${p.bridge > 0 ? '+' : ''}${p.bridge} % y ${ap.toFixed(1)} %)`); }
   else if (ap > 6) { s -= 2; why.push(`mucho cambio de tempo (${ap.toFixed(1)} %)`); }
   else if (ap > 3) { s -= 1; why.push(`cambio de tempo moderado (${ap.toFixed(1)} %)`); }
   else why.push(ap < 0.5 ? 'mismo tempo' : `tempos casi iguales (${ap.toFixed(1)} %)`);
@@ -90,6 +91,21 @@ export function buildSet(tracks, waves, opts) {
       let plan = mk(rateOut);
       // si no queda sitio para volver al tempo original antes de la siguiente mezcla, se mantiene
       if (rateOut !== rateIn && plan.mixStart - inEndPos < 8 * 240 / (t.bpm || 120)) { rateOut = rateIn; plan = mk(rateOut); }
+      // tempos demasiado lejos: en vez de cortar con eco, la saliente se acerca poco a poco al tempo
+      // de la nueva antes de la mezcla («puente de tempo») y la mezcla larga sigue siendo posible
+      const st = ov.style || opts.style;
+      if (plan.style === 'echo' && st !== 'echo' && st !== 'fade') {
+        const br = bridgeTempo(t.bpm, next.bpm, 8);
+        if (br) {
+          const r2 = br.target / t.bpm;
+          const p2 = mk(r2);
+          if (p2.sync && p2.style !== 'echo' && p2.mixStart - inEndPos >= 12 * 240 / t.bpm) {
+            rateOut = r2; plan = p2;
+            plan.bridge = Math.round(br.outPitch * 10) / 10;
+            plan.notes.push(`Tempos lejanos: la canción que sale se acerca poco a poco (${plan.bridge > 0 ? '+' : ''}${plan.bridge} %) antes de mezclar.`);
+          }
+        }
+      }
       item.rateOut = rateOut;
       item.plan = plan;
       item.quality = quality(plan);
@@ -126,8 +142,9 @@ export function timeline(set, waves) {
       R = Math.max(0, Math.min(32 * bar / ((rIn + rOut) / 2), (D / ((rIn + rOut) / 2)) * 0.7));
     }
     const rampDist = R * (rIn + rOut) / 2;
+    const s0 = start;
     const timeAtPos = (pos) => {
-      if (pos <= posAtInEnd) return start + (pos - it.entry) / rIn;
+      if (pos <= posAtInEnd) return s0 + (pos - it.entry) / rIn;
       if (pos <= posAtInEnd + rampDist && R > 0) {
         // resolver pos = posAtInEnd + rIn*τ + (rOut-rIn)/(2R)*τ²
         const a = (rOut - rIn) / (2 * R), b = rIn, c = posAtInEnd - pos;
@@ -170,24 +187,6 @@ function rateAt(t, tau) {
   return t.rOut;
 }
 
-// automatización de la mezcla (idéntica a la del Auto DJ en directo)
-function automation(style, p, bars) {
-  const swapW = 1 / (4 * Math.max(1, bars));
-  const swap = Math.max(0, Math.min(1, (p - 0.5) / swapW));
-  const o = { x: p, outLow: 0, inLow: 0, outMid: 0, outHigh: 0, inHigh: 0, outFilter: 0, inFilter: 0, echo: false, kill: false };
-  if (style === 'blend' || style === 'filter') {
-    o.x = p < 0.25 ? 0.5 * (p / 0.25) : p < 0.75 ? 0.5 : 0.5 + 0.5 * ((p - 0.75) / 0.25);
-    o.inLow = -1 + swap; o.outLow = -swap;
-    if (style === 'blend') { o.inHigh = -0.4 * Math.max(0, 1 - p / 0.5); o.outHigh = p < 0.75 ? 0 : -0.5 * (p - 0.75) / 0.25; }
-    else { o.inFilter = -0.55 * Math.max(0, 1 - p / 0.5); o.outFilter = p < 0.5 ? 0 : 0.75 * (p - 0.5) / 0.5; }
-  } else if (style === 'echo') {
-    const b = p * 3;
-    o.echo = b < 1;
-    o.kill = b >= 1;
-    o.x = b < 1 ? 0 : Math.min(1, (b - 1) / 2);
-  }
-  return o;
-}
 const eqDb = (v) => (v <= -0.98 ? -60 : v < 0 ? v * 26 : v * 6);
 const lpHz = (v, nyq) => (v < -0.02 ? 20000 * Math.pow(70 / 20000, (Math.abs(v) - 0.02) / 0.98) : nyq);
 const hpHz = (v) => (v > 0.02 ? 20 * Math.pow(9000 / 20, (v - 0.02) / 0.98) : 10);
@@ -242,11 +241,11 @@ export async function renderMix(set, waves, getBuffer, { sampleRate = 44100, onP
         const pt = T[i - 1];
         if (pt && pt.M != null && tau >= pt.M && tau <= pt.E) {
           const pr = its[i - 1].plan;
-          return { side: 'in', o: automation(pr.style, (tau - pt.M) / (pt.E - pt.M), pr.bars) };
+          return { side: 'in', o: automation(pr, (tau - pt.M) / (pt.E - pt.M)) };
         }
         if (t.M != null && tau >= t.M) {
           const pr = it.plan;
-          return { side: 'out', o: automation(pr.style, Math.min(1, (tau - t.M) / (t.E - t.M)), pr.bars), style: pr.style };
+          return { side: 'out', o: automation(pr, Math.min(1, (tau - t.M) / (t.E - t.M))), style: pr.style };
         }
         return null;
       };
@@ -256,7 +255,7 @@ export async function renderMix(set, waves, getBuffer, { sampleRate = 44100, onP
         const o = r.o;
         if (key === 'gain') return r.side === 'in' ? Math.sin(o.x * Math.PI / 2) : Math.cos(o.x * Math.PI / 2);
         if (key === 'low') return r.side === 'in' ? o.inLow : (o.kill ? -1 : o.outLow);
-        if (key === 'mid') return r.side === 'out' && o.kill ? -1 : 0;
+        if (key === 'mid') return r.side === 'in' ? o.inMid : (o.kill ? -1 : o.outMid);
         if (key === 'high') return r.side === 'in' ? o.inHigh : (o.kill ? -1 : o.outHigh);
         if (key === 'filter') return r.side === 'in' ? o.inFilter : o.outFilter;
         return 0;

@@ -13,7 +13,7 @@
  */
 import { Emitter } from '../core/emitter.js';
 import { uid, keyName, wheelCode } from '../core/utils.js';
-import { planTransition, compatScore, STYLE_SHORT } from './planner.js';
+import { planTransition, compatScore, automation, bridgeTempo, STYLE_SHORT } from './planner.js';
 
 const DEFAULTS = { bars: 16, style: 'auto', smart: true, tempoReturn: true, repeat: false, maxPitch: 8, songLen: 90, horn: false };
 const TRANSPORT = /^(A|B)\.(play|cue|stop|start|sync|jumpBack|jumpFwd)$/;
@@ -145,7 +145,7 @@ export class AutoDJ extends Emitter {
       this.played.push(id);
       this.phase = 'idle';
     }
-    this._timer = setInterval(() => this.tick(), 30);
+    this._timer = setInterval(() => this.tick(), 100); // respaldo: el reloj principal son los informes del hilo de audio
     this._changed();
   }
 
@@ -207,10 +207,16 @@ export class AutoDJ extends Emitter {
     if (this.phase === 'mixing') { this._mixTick(); return; }
 
     // vuelta gradual al tempo original tras una mezcla
+    // rampas de tempo: vuelta al tempo original tras una mezcla, o «puente» hacia la siguiente
     if (this.ramp && cur.playing) {
-      const prog = Math.min(1, (pos - this.ramp.from) / this.ramp.len);
-      cur.setPitch(this.ramp.pitch * (1 - prog), { fromSync: true });
-      if (prog >= 1) this.ramp = null;
+      const r = this.ramp;
+      const prog = Math.max(0, Math.min(1, (pos - r.from) / r.len));
+      const e = prog * prog * (3 - 2 * prog); // suave al empezar y al terminar
+      cur.setPitch(r.fromPitch + (r.toPitch - r.fromPitch) * e, { fromSync: true });
+      if (prog >= 1) {
+        this.ramp = null;
+        if (Math.abs(r.toPitch) < 0.05) this._keylock(cur, false);
+      }
     }
 
     if (this.phase === 'idle') {
@@ -313,15 +319,35 @@ export class AutoDJ extends Emitter {
       }
       return;
     }
-    const p = planTransition({
-      outTrack: cur.track, outWave: cur.wave, outEffBpm: cur.effectiveBpm, outPos: cur.position, outKey: cur.effectiveKey,
+    const ov = this.overrides[`${cur.track.id}>${nxt.track.id}`] || {};
+    const style = ov.style || this.settings.style;
+    const mk = (outEffBpm, outKey) => planTransition({
+      outTrack: cur.track, outWave: cur.wave, outEffBpm, outPos: cur.position, outKey,
       inTrack: nxt.track, inWave: nxt.wave,
-      bars: this.overrides[`${cur.track.id}>${nxt.track.id}`]?.bars || this.settings.bars,
-      style: this.overrides[`${cur.track.id}>${nxt.track.id}`]?.style || this.settings.style,
+      bars: ov.bars || this.settings.bars, style,
       maxPitch: this.settings.maxPitch, now,
       limitEnd: this.settings.songLen ? (this.entryPos || 0) + this.settings.songLen * cur.rate : Infinity,
       maxMixSec: this.settings.songLen ? this.settings.songLen * 0.45 * cur.rate : 0,
     });
+    // si había un puente en marcha hacia otra canción, se parte del tempo actual
+    if (this.ramp?.bridge) this.ramp = null;
+    let p = mk(cur.effectiveBpm, cur.effectiveKey);
+    // tempos demasiado lejos: «puente de tempo» (la saliente se acerca poco a poco, con Key lock)
+    if (!now && p.style === 'echo' && style !== 'echo' && style !== 'fade') {
+      const br = bridgeTempo(cur.bpm, nxt.bpm, this.settings.maxPitch);
+      if (br) {
+        const p2 = mk(br.target, cur.keyIndex);
+        const room = p2.mixStart - cur.position;
+        const bar = 240 / cur.effectiveBpm;
+        if (p2.sync && p2.style !== 'echo' && room >= 12 * bar) {
+          p = p2;
+          p.bridge = Math.round(br.outPitch * 10) / 10;
+          p.notes.push(`Tempos lejanos: la canción que sale se acerca poco a poco (${p.bridge > 0 ? '+' : ''}${p.bridge} %) antes de mezclar.`);
+          this._keylock(cur, true);
+          this.ramp = { fromPitch: cur.pitch, toPitch: br.outPitch, from: cur.position, len: Math.min(32 * bar, room * 0.7), bridge: true };
+        }
+      }
+    }
     this.plan = p;
     this.phase = 'ready';
     this._prepareIncomingSeek();
@@ -340,18 +366,24 @@ export class AutoDJ extends Emitter {
   _arm() {
     const cur = this.curDeck, nxt = this.nextDeck, p = this.plan;
     const inId = nxt.id, outId = cur.id;
+    // el puente de tempo tiene que haber llegado a su destino antes de calcular el arranque
+    if (this.ramp?.bridge) cur.setPitch(this.ramp.toPitch, { fromSync: true });
     this.ramp = null;
     // mesa preparada
     this._neutral(inId);
     this.R.set(`${inId}.fader`, this.R.get(`${outId}.fader`), 'autodj');
-    if (p.style === 'blend' || p.style === 'filter') this._setC(`${inId}.eq.low`, -1);
-    if (p.style === 'blend') this._setC(`${inId}.eq.high`, -0.4);
-    if (p.style === 'filter') this._setC(`${inId}.filter`, -0.55);
+    const a0 = automation(p, 0);
+    this._setC(`${inId}.eq.low`, a0.inLow);
+    this._setC(`${inId}.eq.mid`, a0.inMid);
+    this._setC(`${inId}.eq.high`, a0.inHigh);
+    this._setC(`${inId}.filter`, a0.inFilter);
     this._setC('xfader', outId === 'A' ? -1 : 1);
     // tempo
     if (cur.sync) this.app.sync.disable(cur);
     if (p.sync) { if (!nxt.sync) this.app.sync.enable(nxt); else this.app.sync.matchTempo(nxt, cur); }
     else { if (nxt.sync) this.app.sync.disable(nxt); nxt.setPitch(0, { fromSync: true }); }
+    // con cambios de tempo apreciables, Key lock para que la canción no suene más aguda o grave
+    this._keylock(nxt, p.sync && Math.abs(p.pitch) > 2.5);
     nxt.seek(p.inPoint);
     // instante exacto en que la saliente llega al punto de entrada
     const ctx = this.app.engine.ctx;
@@ -383,23 +415,15 @@ export class AutoDJ extends Emitter {
     const pl = m.plan;
     const outSide = m.out === 'A' ? -1 : 1, inSide = -outSide;
     const O = m.out, I = m.in;
-    const xfAt = (x) => this._setC('xfader', outSide + (inSide - outSide) * x);
-    const swapW = 1 / (4 * Math.max(1, pl.bars)); // un beat
-    const swap = Math.max(0, Math.min(1, (p - 0.5) / swapW));
-    if (pl.style === 'blend' || pl.style === 'filter') {
-      xfAt(p < 0.25 ? 0.5 * (p / 0.25) : p < 0.75 ? 0.5 : 0.5 + 0.5 * ((p - 0.75) / 0.25));
-      this._setC(`${I}.eq.low`, -1 + swap);
-      this._setC(`${O}.eq.low`, -swap);
-      if (pl.style === 'blend') {
-        this._setC(`${I}.eq.high`, -0.4 * Math.max(0, 1 - p / 0.5));
-        this._setC(`${O}.eq.high`, p < 0.75 ? 0 : -0.5 * (p - 0.75) / 0.25);
-      } else {
-        this._setC(`${I}.filter`, -0.55 * Math.max(0, 1 - p / 0.5));
-        this._setC(`${O}.filter`, p < 0.5 ? 0 : 0.75 * (p - 0.5) / 0.5);
+    const a = automation(pl, p);
+    this._setC('xfader', outSide + (inSide - outSide) * a.x);
+    if (pl.style === 'echo') {
+      if (!a.kill) {
+        this._setC(`${O}.filter`, a.outFilter);
+        this._setC(`${O}.eq.low`, a.outLow);
+        this._setC(`${O}.eq.mid`, a.outMid);
       }
-    } else if (pl.style === 'echo') {
-      const b = p * 3;
-      if (!m.echoOn) {
+      if (a.echo && !m.echoOn) {
         m.echoOn = true;
         this.R.set('fx.target', O === 'A' ? 0 : 1, 'autodj');
         this.R.set('fx.echo.param', 1, 'autodj');
@@ -407,15 +431,21 @@ export class AutoDJ extends Emitter {
         const fx = this.app.engine.fx.effects.echo;
         if (!fx.enabled) fx.setEnabled(true);
       }
-      if (b >= 1 && !m.killed) {
+      if (a.kill && !m.killed) {
         m.killed = true;
         for (const band of ['low', 'mid', 'high']) this._setC(`${O}.eq.${band}`, -1);
         this.app.engine.fx.effects.echo.setEnabled(false); // la cola sigue sonando
       }
-      xfAt(b < 1 ? 0 : Math.min(1, (b - 1) / 2));
-    } else {
-      xfAt(p);
+      return;
     }
+    this._setC(`${I}.eq.low`, a.inLow);
+    this._setC(`${O}.eq.low`, a.outLow);
+    this._setC(`${I}.eq.mid`, a.inMid);
+    this._setC(`${O}.eq.mid`, a.outMid);
+    this._setC(`${I}.eq.high`, a.inHigh);
+    this._setC(`${O}.eq.high`, a.outHigh);
+    this._setC(`${I}.filter`, a.inFilter);
+    this._setC(`${O}.filter`, a.outFilter);
   }
 
   _finish() {
@@ -443,7 +473,7 @@ export class AutoDJ extends Emitter {
     this.phase = 'idle';
     this.played.push(inn.track.id);
     if (this.settings.tempoReturn && Math.abs(pitch) > 0.05 && inn.bpm) {
-      this.ramp = { pitch, from: inn.position, len: 32 * 240 / inn.bpm };
+      this.ramp = { fromPitch: pitch, toPitch: 0, from: inn.position, len: 32 * 240 / inn.bpm };
     }
     this.emit('transition', this.log[this.log.length - 1]);
     this._changed();
@@ -486,6 +516,12 @@ export class AutoDJ extends Emitter {
   clearLog() { this.log = []; this._changed(); }
 
   // ---------- Utilidades ----------
+  /** Key lock puesto por el Auto DJ (solo quita el que puso él). */
+  _keylock(d, on) {
+    this.klBy ||= new Set();
+    if (on && !d.keylock) { d.setKeylock(true); this.klBy.add(d.id); }
+    else if (!on && this.klBy.has(d.id)) { if (d.keylock) d.setKeylock(false); this.klBy.delete(d.id); }
+  }
   _other(d) { return d.id === 'A' ? this.decks.B : this.decks.A; }
   _setC(id, v) { if (Math.abs((this.R.get(id) ?? 0) - v) > 0.003) this.R.set(id, v, 'autodj'); }
   _neutral(id) {

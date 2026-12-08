@@ -188,6 +188,8 @@ const SECTIONS = [
 <ul>
 <li><b>Nota de 1 a 5 ★</b> y el porqué (p. ej. «tempos casi iguales · tonos compatibles»). Las flojas salen en amarillo.</li>
 <li><b>Técnica</b>: <i>Cambio de graves</i> (la mezcla clásica larga), <i>Filtro</i> (para tonos que chocan), <i>Eco</i> (tempos muy distintos) o <i>Fundido</i>.</li>
+<li><b>Puente de tempo</b>: si dos canciones están algo lejos de tempo (hasta un ~15 %, p. ej. 124 → 110 BPM), la que suena se acerca poco a poco al tempo de la siguiente durante los compases anteriores (con Key lock, sin cambiar de tono) y la mezcla larga sigue siendo posible. Con tempos muy distintos (reggaetón 95 ↔ house 126) hace una <i>salida con eco</i>: abre el filtro y quita graves en los dos últimos compases, entra el eco y la nueva entra limpia en el «1».</li>
+<li><b>Voces</b>: en el cambio, las voces de la canción que sale se apartan enseguida para que no se pisen con las de la nueva.</li>
 <li>Cuándo empieza dentro de la sesión, cuánto se acelera o frena la siguiente canción y los tonos.</li>
 <li>Puedes cambiar el <b>estilo</b> y los <b>compases</b> de cada transición.</li>
 </ul>
