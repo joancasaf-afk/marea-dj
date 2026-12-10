@@ -106,9 +106,11 @@ export class MixerView {
     const xf = new Fader(R, 'xfader', { orient: 'h', cls: 'xfader', tip: 'Crossfader: mezcla gradual entre Deck A (izquierda) y Deck B (derecha). Doble clic = centro.', marks: [{ pos: 0.5, major: true }, { pos: 0.25 }, { pos: 0.75 }] });
     const xfRow = el('div', { class: 'xf-row' }, el('span', { class: 'xf-a', text: 'A' }), xf.el, el('span', { class: 'xf-b', text: 'B' }), this.curveSel);
 
+    // los efectos viven en la barra bajo la consola (main.js los coloca)
+    this.fxEl = fx;
     this.el = el('section', { class: 'mixer', 'aria-label': 'Mezclador' },
       el('div', { class: 'mix-strips' }, strip('A'), center, strip('B')),
-      fx, xfRow);
+      xfRow);
     this.render();
   }
 
@@ -121,7 +123,10 @@ export class MixerView {
       : mode === 'split' ? 'Preescucha: master en canal IZQ., auriculares en DCHO.'
         : 'Preescucha en otro dispositivo de salida.';
     this.cueInfo.textContent = txt;
-    this.cueInfo.classList.toggle('warn', mode === 'none');
+    // sin preescucha no se muestra el aviso (ensucia el mezclador): los botones CUE se atenúan
+    // y, si se pulsan, explican cómo activarla
+    this.cueInfo.hidden = mode === 'none';
+    this.el.classList.toggle('no-pfl', mode === 'none');
     this.cueInfo.dataset.tip = mode === 'none'
       ? 'El navegador solo envía una salida estéreo por defecto. Para preescuchar, elige en Ajustes → Audio: "dividir master/auriculares" (con un cable divisor o interfaz) o "otro dispositivo de salida" si tu navegador lo admite.'
       : '';

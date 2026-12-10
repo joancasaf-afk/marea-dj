@@ -153,6 +153,26 @@ export class AutoDJ extends Emitter {
     this.forceNext = null;
     this._changed();
   }
+  /**
+   * Sustituye la playlist por estas canciones (en este orden). Si el Auto DJ está sonando,
+   * se conservan la canción actual (y la que ya está entrando) al principio.
+   */
+  setPlaylist(ids) {
+    ids = ids.filter((id) => this.app.library.get(id));
+    if (this.active && this.pos >= 0) {
+      const keepTo = Math.max(this.pos, this.phase === 'mixing' || this.phase === 'armed' ? this.nextPos : -1);
+      const head = this.queue.slice(this.pos, keepTo + 1);
+      this.queue = [...head, ...ids.filter((id) => !head.includes(id))];
+      this.nextPos = this.nextPos >= 0 && this.nextPos <= keepTo ? this.nextPos - this.pos : -1;
+      this.pos = 0;
+      if (this.phase === 'ready' || this.phase === 'loading') this._unloadNext();
+    } else {
+      this.queue = ids.slice();
+      this.pos = -1; this.nextPos = -1;
+    }
+    this.forceNext = null;
+    this._changed();
+  }
   /** Reordena la playlist (visiblemente) para que cada canción encaje con la siguiente. */
   smartSort(orderFn) {
     const lib = this.app.library;
@@ -194,7 +214,7 @@ export class AutoDJ extends Emitter {
       return;
     }
     if (!playing.length && this.pos >= this.queue.length - 1 && !this.settings.repeat) this.pos = -1; // ya se escuchó entera: desde el principio
-    if (!playing.length && this.queue.length === 1) this.app.notify('Solo hay una canción en la cola: sonará, y mezclará en cuanto añadas otra.', 'info', 6000);
+    if (!playing.length && this.queue.length === 1) this.app.notify('Solo hay una canción en la playlist: sonará, y mezclará en cuanto añadas otra.', 'info', 6000);
     await this.app.engine.resume();
     this.active = true;
     this.played = [];
@@ -317,7 +337,7 @@ export class AutoDJ extends Emitter {
     }
 
     if (this.phase === 'idle') {
-      if (!cur.playing && pos >= cur.duration - 0.2) { this.stop('fin de la cola'); return; }
+      if (!cur.playing && pos >= cur.duration - 0.2) { this.stop('fin de la playlist'); return; }
       if (this.upcomingIndex() >= 0) this._loadNext();
       else if (!cur.playing && !cur.startPending) { /* esperando a que vuelva a sonar */ }
       return;

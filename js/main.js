@@ -71,6 +71,17 @@ class App {
       this.decks[id].autoGain = this.settings.audio.autoGain;
     }
     this.sync = new SyncManager(this.decks, notify);
+    // Reloj de control a partir de los informes del hilo de audio: sigue funcionando con la pestaña
+    // en segundo plano o minimizada (los temporizadores y requestAnimationFrame se frenan o se paran).
+    let lastClock = 0, lastSyncTick = 0;
+    const clock = () => {
+      const now = performance.now();
+      if (now - lastClock < 15) return;
+      lastClock = now;
+      this.autodj?.tick();
+      if (now - lastSyncTick >= 40) { lastSyncTick = now; this.sync.tick(now); }
+    };
+    for (const d of Object.values(this.decks)) d.player.onReport = clock;
     this.hotcueDeleteMode = { A: false, B: false };
     defineControls(this);
     this.registry.on('disabled', (id) => {
@@ -80,6 +91,7 @@ class App {
       this.registry.define(`sfx.${lane}`, { type: 'button', label: `Botonera: ${LANE_NAMES[lane]}`, group: 'Botonera', press: () => this.studio?.oneshot(lane, 0.9) });
     }
     this.registry.define('sfx.vol', { type: 'range', label: 'Volumen de la botonera', group: 'Botonera', min: 0, max: 1, def: 0.8, apply: (v) => this.studio?.setSfxGain(v * v * 1.4) });
+    this.registry.define('ui.libMax', { type: 'button', label: 'Ampliar biblioteca / mostrar cabina', group: 'Biblioteca', press: () => this.setLibMax(!document.body.classList.contains('lib-max')) });
     this.registry.define('lib.up', { type: 'button', label: 'Biblioteca: pista anterior', group: 'Biblioteca', press: () => this.libraryView.moveSelection(-1) });
     this.registry.define('lib.down', { type: 'button', label: 'Biblioteca: pista siguiente', group: 'Biblioteca', press: () => this.libraryView.moveSelection(1) });
 
@@ -149,7 +161,7 @@ class App {
         el('button', { class: 'mode-tab', type: 'button', role: 'tab', dataset: { mode: 'studio' }, onclick: () => this.setMode('studio'), 'data-tip': 'Estudio: crea canciones desde cero con bases de ritmo, batería, bajo, acordes y melodía' }, '🎹 Estudio')),
       this.phase,
       el('div', { class: 'tb-actions' },
-        this.autoPill = el('button', { class: 'pill pill-auto', type: 'button', onclick: () => { this.libraryView.selectList('autodj'); this.libraryView.el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 'data-tip': 'Auto DJ: abre la cola y la lista de transiciones' }, '🎛 Auto DJ'),
+        this.autoPill = el('button', { class: 'pill pill-auto', type: 'button', onclick: () => { this.libraryView.selectList('autodj'); if (innerWidth >= 1100) this.setLibMax(true); this.libraryView.el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 'data-tip': 'Auto DJ: abre la playlist y la lista de transiciones a pantalla completa (las formas de onda siguen a la vista)' }, '🎛 Auto DJ'),
         this.recBtn, this.audioPill, this.midiPill,
         el('button', { class: 'btn', type: 'button', onclick: () => this.practice.toggle(), 'data-tip': 'Ejercicio guiado para hacer tu primera mezcla' }, '🎓 Práctica'),
         el('button', { class: 'btn', type: 'button', onclick: () => this.manual.open('inicio'), 'data-tip': 'Manual: para qué sirve cada cosa, técnicas de mezcla y glosario (tecla ?)' }, '📖 Manual'),
@@ -184,17 +196,40 @@ class App {
     // Botonera de efectos de DJ (bocina, sirena, ¡ey!…)
     const sfxVol = el('input', { type: 'range', min: 0, max: 1, step: 0.01, value: this.registry.get('sfx.vol'), class: 'st-range', 'aria-label': 'Volumen de la botonera' });
     sfxVol.addEventListener('input', () => this.registry.set('sfx.vol', Number(sfxVol.value)));
-    this.sfxPanel = el('section', { class: 'sfx', 'aria-label': 'Botonera de efectos' },
-      el('span', { class: 'sec-title', text: '🔊 Botonera' }), this.helpBtn('botonera'),
-      ...FX_LANES.map((l) => ctlButton(this.registry, `sfx.${l}`, LANE_NAMES[l], { cls: 'btn-sfx', tip: 'Dispara el efecto al momento por la salida master. Asignable a teclas (Ajustes → Teclado) o a tu controlador MIDI.' })),
-      el('label', { class: 'st-field', 'data-tip': 'Volumen de los efectos de la botonera' }, 'Vol.', sfxVol));
-    root.append(topbar, this.learnBanner, waves, consoleEl, this.sfxPanel, this.libraryView.el, this.studioView.el, this.settingsView.el, this.practice.el);
+    // Botonera: un botón que abre el panel de sonidos (no ocupa una fila entera de la cabina)
+    const sfxPop = el('div', { class: 'sfx-pop', hidden: true },
+      el('div', { class: 'sfx-pop-head' }, el('span', { class: 'sec-title', text: 'Botonera' }), this.helpBtn('botonera'),
+        el('label', { class: 'st-field', 'data-tip': 'Volumen de los efectos de la botonera' }, 'Vol.', sfxVol)),
+      el('div', { class: 'sfx-grid' },
+        ...FX_LANES.map((l) => ctlButton(this.registry, `sfx.${l}`, LANE_NAMES[l], { cls: 'btn-sfx', tip: 'Dispara el efecto al momento por la salida master. Asignable a teclas (Ajustes → Teclado) o a tu controlador MIDI.' }))));
+    const sfxToggle = el('button', { class: 'btn btn-sfx-toggle', type: 'button', 'aria-expanded': 'false', 'data-tip': 'Bocina, sirena, ¡ey!, subidas, impactos… se disparan al momento por el master' }, '🔊 Botonera ▾');
+    const setSfx = (open) => { sfxPop.hidden = !open; sfxToggle.setAttribute('aria-expanded', String(open)); sfxToggle.classList.toggle('on', open); };
+    sfxToggle.addEventListener('click', () => setSfx(sfxPop.hidden));
+    document.addEventListener('pointerdown', (e) => { if (!sfxPop.hidden && !this.sfxPanel.contains(e.target)) setSfx(false); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !sfxPop.hidden) setSfx(false); });
+    this.sfxPanel = el('section', { class: 'sfx', 'aria-label': 'Botonera de efectos' }, sfxToggle, sfxPop);
+    // Barra bajo la consola: efectos (horizontal) + botonera
+    this.fxBar = el('section', { class: 'fxbar', 'aria-label': 'Efectos y botonera' }, this.mixerView.fxEl, this.sfxPanel);
+
+    // Biblioteca ampliada (como el modo «Browse» de los programas de DJ): oculta la consola,
+    // deja las formas de onda a la vista y la biblioteca ocupa el resto de la pantalla
+    this.libMaxBtn = el('button', { class: 'btn btn-xs lib-max-btn', type: 'button', onclick: () => this.setLibMax(!document.body.classList.contains('lib-max')) });
+    this.libraryView.el.append(this.libMaxBtn);
+    root.append(topbar, this.learnBanner, waves, consoleEl, this.fxBar, this.libraryView.el, this.studioView.el, this.settingsView.el, this.practice.el);
+    this.setLibMax(!!this.settings.ui.libMax, true);
     this.setMode(this.settings.ui.mode || 'booth', true);
     for (const d of Object.values(this.decks)) {
       d.on('loaded', () => { this.libraryView.renderRows(); this.saveSession(); });
       d.on('state', () => this.saveSession());
     }
     this.renderTopbar();
+  }
+
+  setLibMax(on, silent = false) {
+    document.body.classList.toggle('lib-max', on);
+    this.libMaxBtn.textContent = on ? '⤡ Mostrar cabina' : '⤢ Ampliar biblioteca';
+    this.libMaxBtn.dataset.tip = on ? 'Vuelve a mostrar decks, mezclador y efectos (tecla B)' : 'La biblioteca ocupa la pantalla; los decks siguen sonando y las formas de onda quedan a la vista (tecla B)';
+    if (!silent) { this.settings.ui.libMax = on; this.saveSettings?.(); }
   }
 
   async toggleRecording() {
@@ -527,7 +562,6 @@ class App {
       if (now - lastSync > 100) {
         this.renderRec();
         lastSync = now;
-        this.sync.tick(now);
         this.libraryView.autoView.frame();
         const a = this.autodj;
         let t = '🎛 Auto DJ';

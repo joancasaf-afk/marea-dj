@@ -33,10 +33,11 @@ const SECTIONS = [
 <ul>
 <li><b>Formas de onda ampliadas</b> de A (azul) y B (naranja), una encima de otra, para ver si los golpes coinciden. ${go('ondas', 'Formas de onda')}</li>
 <li><b>Deck A</b> (izquierda) y <b>Deck B</b> (derecha): cada uno reproduce una canción. ${go('decks', 'Decks')}</li>
-<li><b>Mezclador</b> (centro): volumen, ecualizador y filtro por canal, master, auriculares, efectos y crossfader. ${go('mezclador', 'Mezclador')}</li>
-<li><b>Botonera</b>: efectos de DJ (bocina, sirena…). ${go('botonera', 'Botonera')}</li>
+<li><b>Mezclador</b> (centro): volumen, ecualizador y filtro por canal, master, auriculares y crossfader. ${go('mezclador', 'Mezclador')}</li>
+<li><b>Barra de efectos</b> bajo la consola: eco, delay, reverb y filtro. A la derecha, <b>🔊 Botonera ▾</b> abre los efectos de DJ (bocina, sirena…). ${go('botonera', 'Botonera')}</li>
 <li><b>Biblioteca</b>: tus canciones, listas, sesiones DJ, Auto DJ e historial. ${go('biblioteca', 'Biblioteca')}</li>
 </ul>
+<p>En un ordenador, todo cabe en una pantalla: la biblioteca ocupa el espacio que queda y se desplaza por dentro. Con <b>⤢ Ampliar biblioteca</b> (o la tecla ${k('B')}) la biblioteca ocupa casi toda la pantalla para buscar canciones o ver el Auto DJ; los decks siguen sonando y las formas de onda quedan a la vista. Vuelve con <b>⤡ Mostrar cabina</b> o ${k('B')}.</p>
 <p>En la barra superior: el <b>indicador de fase</b> (si el punto está verde y centrado, los beats de A y B coinciden), <b>⏺ Grabar</b> la sesión, estado del audio y del MIDI, práctica, manual y ajustes.</p>`,
   },
   {
@@ -157,7 +158,7 @@ const SECTIONS = [
   },
   {
     id: 'botonera', title: 'Botonera de efectos de DJ', icon: '📯', html: `
-<p>Sonidos que se disparan al momento por el master, encima de la música: <b>Bocina</b>, <b>Sirena</b>, <b>¡Ey!</b>, <b>Subida</b> (riser antes de un drop), <b>Impacto</b> (golpe al entrar el estribillo), <b>Bajada</b>, <b>Platillo al revés</b>, <b>Caída de sub</b>, <b>Láser</b>, <b>Rebobinado</b>, <b>Scratch</b> y <b>Barrido</b>.</p>
+<p>Se abre con el botón <b>🔊 Botonera ▾</b>, a la derecha de la barra de efectos (se cierra con Esc o haciendo clic fuera). Sonidos que se disparan al momento por el master, encima de la música: <b>Bocina</b>, <b>Sirena</b>, <b>¡Ey!</b>, <b>Subida</b> (riser antes de un drop), <b>Impacto</b> (golpe al entrar el estribillo), <b>Bajada</b>, <b>Platillo al revés</b>, <b>Caída de sub</b>, <b>Láser</b>, <b>Rebobinado</b>, <b>Scratch</b> y <b>Barrido</b>.</p>
 <p>Atajos: ${k('H')} bocina, ${k('G')} sirena, ${k('E')} ¡Ey!. Puedes asignar los demás a teclas o a tu controlador MIDI. Usa <b>Vol.</b> para que no tapen la música.</p>
 <div class="man-tip">Consejo: lánzalos justo en el primer beat de un compás (o de un estribillo). Fuera de tiempo se nota mucho.</div>`,
   },
@@ -204,6 +205,8 @@ const SECTIONS = [
 <p>Pincha tu <b>playlist</b> de arriba abajo y mezcla cada canción con la siguiente, sin que hagas nada.</p>
 <ol><li>Suelta canciones en «Suelta aquí tus canciones», pulsa <b>+ Toda la colección</b> o usa ＋ → «Playlist Auto DJ» en la colección. Con la playlist vacía usa toda la colección.</li>
 <li>Pulsa <b>▶ Iniciar Auto DJ</b> (o el ▶ de una canción para empezar desde ella).</li></ol>
+<h4>📁 Carpeta → playlist por BPM</h4>
+<p>La forma más rápida de preparar una sesión: guarda tus canciones en una carpeta del ordenador (por ejemplo <b>Música › MAREA DJ - Canciones</b>; puede tener subcarpetas), pulsa <b>📁 Carpeta → playlist por BPM</b> y elígela. MAREA carga todas las canciones, analiza su BPM y su tono, y crea la playlist <b>ordenada de más lenta a más rápida</b>, así cada transición solo cambia un poco el tempo y la energía va subiendo. Si vuelves a elegir la carpeta tras añadir canciones nuevas, las que ya estaban no se duplican.</p>
 <p>La playlist es <b>fija</b>: las canciones no desaparecen al sonar. Cada fila muestra su estado: <b>✓</b> ya sonó, <b>▶ SONANDO</b>, <b>⏭ SIGUIENTE</b> y el número de las que faltan. Suenan siempre en el orden que ves.</p>
 <ul>
 <li><b>▲ ▼</b> mueven una canción; <b>×</b> la quita de la playlist (no de tu colección); <b>⏭</b> hace que suene justo después de la actual.</li>

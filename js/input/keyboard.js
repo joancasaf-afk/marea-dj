@@ -29,6 +29,7 @@ export const DEFAULT_KEYS = {
   'sfx.fx_ey': 'KeyE',
   'A.load': 'BracketLeft',
   'B.load': 'BracketRight',
+  'ui.libMax': 'KeyB',
 };
 
 // Acciones que se muestran en el editor de atajos (en este orden)
@@ -37,6 +38,7 @@ export const KEY_ACTIONS = [
   'B.play', 'B.cue', 'B.sync', 'B.hc1', 'B.hc2', 'B.hc3', 'B.hc4', 'B.hc5', 'B.hc6', 'B.hc7', 'B.hc8', 'B.loop4', 'B.reloop', 'B.jumpBack', 'B.jumpFwd', 'B.bendDown', 'B.bendUp', 'B.load',
   'xf.left', 'xf.right', 'xf.center', 'A.pfl', 'B.pfl', 'mix.resetAll',
   'sfx.fx_horn', 'sfx.fx_siren', 'sfx.fx_ey', 'sfx.fx_riser', 'sfx.fx_impact', 'sfx.fx_down', 'sfx.fx_reverse', 'sfx.fx_subdrop', 'sfx.fx_laser', 'sfx.fx_rewind', 'sfx.fx_scratch', 'sfx.fx_whoosh',
+  'ui.libMax',
 ];
 
 export function prettyKey(code) {

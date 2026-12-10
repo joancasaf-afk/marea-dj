@@ -7,6 +7,9 @@ import { keyLabel } from '../autodj/autodj.js';
 import { confirmDialog } from './overlay.js';
 import { smartOrder } from '../autodj/setbuilder.js';
 
+// orden en la rueda armónica (1A,1B,2A…) para desempatar canciones con el mismo BPM
+const wheelOrder = (k) => (k >= 0 ? k : 99);
+
 export class AutoDJView {
   constructor(app) {
     this.app = app;
@@ -25,6 +28,9 @@ export class AutoDJView {
       el('input', { type: 'checkbox', checked: a.settings[key] ? true : null, onchange: (e) => a.setSetting(key, e.target.checked) }), label);
     this.fileInput = el('input', { type: 'file', multiple: true, hidden: true, accept: 'audio/*,.mp3,.wav,.ogg,.oga,.opus,.flac,.m4a,.aac,.aif,.aiff' });
     this.fileInput.addEventListener('change', () => { this.addFiles([...this.fileInput.files]); this.fileInput.value = ''; });
+    // Carpeta entera → playlist ordenada por BPM
+    this.dirInput = el('input', { type: 'file', multiple: true, webkitdirectory: true, hidden: true });
+    this.dirInput.addEventListener('change', () => { const f = [...this.dirInput.files]; this.dirInput.value = ''; this.loadFolderByBpm(f); });
 
     const controls = el('div', { class: 'adj-controls' },
       this.startBtn, app.helpBtn?.('autodj'),
@@ -62,6 +68,7 @@ export class AutoDJView {
     const queueCol = el('div', { class: 'adj-col' },
       el('div', { class: 'adj-col-head' }, el('span', { class: 'sec-title', text: 'Playlist' }), this.queueInfo),
       el('div', { class: 'adj-col-head adj-q-tools' },
+        el('button', { class: 'btn btn-xs btn-primary', type: 'button', onclick: () => this.dirInput.click(), 'data-tip': 'Elige una carpeta de tu ordenador: se cargan todas sus canciones (también las de las subcarpetas), se analizan y la playlist se crea ordenada por BPM, de más lento a más rápido, para que las transiciones sean suaves.' }, '📁 Carpeta → playlist por BPM'), this.dirInput,
         el('button', { class: 'btn btn-xs', type: 'button', onclick: () => { const n = a.enqueue(app.library.list.filter((t) => !a.queue.includes(t.id)).map((t) => t.id)); app.notify(n ? `${n} canciones añadidas al final de la playlist.` : 'Ya están todas en la playlist.', 'info', 2000); }, 'data-tip': 'Añade al final todas las canciones de tu colección que aún no estén' }, '+ Toda la colección'),
         el('button', { class: 'btn btn-xs', type: 'button', onclick: () => { a.smartSort(smartOrder); app.notify('Playlist reordenada para que cada canción encaje con la siguiente (tempo y tono). Puedes moverlas con ▲ ▼.', 'info', 4000); }, 'data-tip': 'Reordena las canciones que faltan por sonar para que las mezclas salgan mejor. Verás el nuevo orden en la lista.' }, '✨ Ordenar para mezclar'),
         el('button', { class: 'btn btn-xs', type: 'button', onclick: async () => { if (!a.queue.length) return; if (await confirmDialog({ title: 'Vaciar playlist', message: '¿Quitar todas las canciones de la playlist del Auto DJ? No se borran de tu colección.', confirm: 'Vaciar' })) a.clearQueue(); }, 'data-tip': 'Quita todas las canciones de la playlist (no las borra de tu colección)' }, 'Vaciar'),
@@ -109,6 +116,45 @@ export class AutoDJView {
     this.render();
   }
 
+  /**
+   * Carga todas las canciones de una carpeta (sin duplicar las que ya estaban en la biblioteca),
+   * espera a que se analicen y crea la playlist ordenada por BPM (de menor a mayor).
+   */
+  async loadFolderByBpm(files) {
+    const app = this.app, lib = app.library, a = this.a;
+    const audio = files.filter((f) => /\.(mp3|wav|wave|ogg|oga|opus|flac|m4a|aac|aif|aiff|webm|mp4)$/i.test(f.name));
+    if (!audio.length) { app.notify('En esa carpeta no hay archivos de audio (MP3, WAV, M4A, FLAC, OGG…).', 'warn', 5000); return; }
+    // las que ya están en la biblioteca (mismo nombre y tamaño) no se vuelven a importar
+    const known = new Map(lib.list.map((t) => [`${t.fileName}|${t.size}`, t.id]));
+    const ids = [], fresh = [];
+    for (const f of audio) {
+      const id = known.get(`${f.name}|${f.size}`);
+      if (id) { if (!ids.includes(id)) ids.push(id); } else fresh.push(f);
+    }
+    if (fresh.length) {
+      const { added } = await app.importFiles(fresh);
+      ids.push(...added.map((t) => t.id));
+    }
+    if (!ids.length) return;
+    // esperar al análisis (BPM y tono), mostrando el progreso
+    const pending = () => ids.filter((id) => { const t = lib.get(id); return t && (t.status === 'pending' || t.status === 'analyzing'); }).length;
+    this.folderBusy = true;
+    const t0 = Date.now();
+    while (pending() > 0 && Date.now() - t0 < 30 * 60 * 1000) {
+      this.queueInfo.textContent = `Analizando la carpeta: ${ids.length - pending()} de ${ids.length} canciones…`;
+      await new Promise((r) => setTimeout(r, 600));
+    }
+    this.folderBusy = false;
+    const tracks = ids.map((id) => lib.get(id)).filter((t) => t && t.status === 'ready');
+    const failed = ids.length - tracks.length;
+    // por BPM ascendente; a igual BPM, por tono (rueda armónica) para que encajen mejor
+    tracks.sort((x, y) => (x.bpm || 999) - (y.bpm || 999) || (wheelOrder(x.keyIndex) - wheelOrder(y.keyIndex)));
+    a.setPlaylist(tracks.map((t) => t.id));
+    const lo = tracks.find((t) => t.bpm)?.bpm, hi = [...tracks].reverse().find((t) => t.bpm)?.bpm;
+    app.notify(`Playlist creada con ${tracks.length} canciones, ordenada por BPM${lo ? ` (${lo.toFixed(0)} → ${hi.toFixed(0)})` : ''}.${failed ? ` ${failed} no se pudieron leer.` : ''} Pulsa «Iniciar Auto DJ».`, 'info', 7000);
+    this.render();
+  }
+
   async addFiles(files) {
     const { added } = await this.app.importFiles(files);
     if (added.length) this.a.enqueue(added.map((t) => t.id));
@@ -128,7 +174,8 @@ export class AutoDJView {
     this.queueList.innerHTML = '';
     const total = a.queue.reduce((s, id) => s + (lib.get(id)?.duration || 0), 0);
     const done = a.queue.filter((_, i) => a.rowState(i) === 'played').length;
-    this.queueInfo.textContent = a.queue.length ? `${a.queue.length} canciones · ${fmtTime(total)}${done ? ` · ${done} ya sonaron` : ''}` : '';
+    this.drop.classList.toggle('compact', a.queue.length > 0);
+    if (!this.folderBusy) this.queueInfo.textContent = a.queue.length ? `${a.queue.length} canciones · ${fmtTime(total)}${done ? ` · ${done} ya sonaron` : ''}` : '';
     if (!a.queue.length) {
       this.queueList.append(el('li', { class: 'adj-empty', text: 'La playlist está vacía. Suelta canciones arriba, pulsa «+ Toda la colección» o usa «＋ → Playlist Auto DJ» en tu colección. Las canciones se quedan en la lista y suenan en este orden, de arriba abajo.' }));
       return;
@@ -188,7 +235,7 @@ export class AutoDJView {
     const a = this.a;
     let txt;
     const cur = a.curDeck, nxt = a.nextDeck, p = a.plan;
-    if (!a.active) txt = a.log.length ? 'Auto DJ parado.' : 'Pulsa «Iniciar Auto DJ»: pincha la cola y mezcla cada canción con la siguiente.';
+    if (!a.active) txt = a.log.length ? 'Auto DJ parado.' : 'Pulsa «Iniciar Auto DJ»: pincha la playlist de arriba abajo y mezcla cada canción con la siguiente.';
     else if (a.phase === 'loading') {
       const nt = [cur?.track, a.nextDeck?.track].find((t) => t && t.status !== 'ready');
       txt = `Sonando: «${cur?.track?.title ?? '…'}». ${nt ? `Analizando «${nt.title}» (BPM, compases y tono) para preparar la mezcla…` : 'Preparando la siguiente canción…'}`;

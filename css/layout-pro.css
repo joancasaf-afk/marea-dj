@@ -1,0 +1,132 @@
+/* =====================================================================
+   MAREA · distribución profesional
+   - Escritorio: toda la cabina cabe en una pantalla; la biblioteca ocupa
+     el espacio que queda y se desplaza por dentro (como rekordbox/Serato).
+   - Barra de efectos horizontal bajo la consola + botonera desplegable.
+   - «Ampliar biblioteca» (tecla B): oculta la consola y deja las ondas.
+   ===================================================================== */
+
+/* ---------- Barra de efectos + botonera ---------- */
+.fxbar { display: flex; gap: 8px; align-items: stretch; margin: 0 12px 8px; position: relative; z-index: 5; }
+.fxbar .fx { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 4px 8px; }
+.fxbar .fx-head { margin: 0; flex: none; gap: 6px; }
+.fxbar .fx-bpm { margin-left: 4px; order: 9; }
+.fxbar .fx-head > .btn-xs { order: 10; }
+.fxbar .fx-cells { flex: 1; min-width: 0; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.fxbar .fx-cell { flex-direction: row; justify-content: center; gap: 6px; padding: 3px 6px; }
+.fxbar .fx-cell .btn-fx { width: auto; min-width: 64px; flex: 1; max-width: 96px; }
+.fxbar .fx-cell .knob .k-label { display: none; }
+.fxbar .fx-cell .knob .k-value { font-size: 9.5px; }
+.fxbar .fx-cell .knob svg { width: 26px; height: 26px; }
+
+.sfx { position: relative; margin: 0; padding: 0; display: flex; align-items: stretch; background: none !important; border: 0 !important; box-shadow: none !important; }
+.btn-sfx-toggle { white-space: nowrap; padding: 0 14px; font-weight: 700; height: 100%; min-height: 34px; }
+.btn-sfx-toggle.on { border-color: #ff9f1c; color: #ffb547; }
+.sfx-pop {
+  position: absolute; right: 0; top: calc(100% + 6px); width: min(560px, calc(100vw - 24px)); z-index: 60;
+  background: #18191c; border: 1px solid #000; border-radius: 10px; padding: 10px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, .65), inset 0 1px 0 rgba(255, 255, 255, .05);
+}
+.sfx-pop[hidden] { display: none; }
+.sfx-pop-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.sfx-pop-head .sec-title { margin: 0; }
+.sfx-pop-head .st-field { margin-left: auto; }
+.sfx-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.sfx-grid .btn-sfx { padding: 9px 4px; font-weight: 700; }
+
+/* Sin preescucha, los CUE de canal se ven apagados (el aviso sale al pulsarlos) */
+.mixer.no-pfl .btn-pfl { opacity: .38; }
+
+/* ---------- Botón de biblioteca ampliada ---------- */
+.library { position: relative; }
+.lib-max-btn { position: absolute; top: 8px; right: 8px; z-index: 2; }
+.lib-toolbar { padding-right: 170px; }
+body.mode-studio .lib-max-btn { display: none; }
+
+body.lib-max:not(.mode-studio) .console,
+body.lib-max:not(.mode-studio) .fxbar { display: none !important; }
+body.lib-max .lib-max-btn { border-color: #ff9f1c; color: #ffb547; }
+
+/* ---------- Una sola pantalla en escritorio ---------- */
+@media (min-width: 1100px) and (min-height: 680px) {
+  body:not(.mode-studio) #app { height: 100vh; min-height: 0; }
+  body:not(.mode-studio) .topbar,
+  body:not(.mode-studio) .waves,
+  body:not(.mode-studio) .console,
+  body:not(.mode-studio) .fxbar { flex: none; }
+  body:not(.mode-studio) .library {
+    flex: 1 1 0; min-height: 240px; margin-bottom: 8px;
+    grid-template-rows: minmax(0, 1fr); align-items: stretch;
+  }
+  body:not(.mode-studio) .lib-side { min-height: 0; overflow: auto; }
+  body:not(.mode-studio) .lib-main { min-height: 0; overflow: auto; }
+  body:not(.mode-studio) .lib-table-wrap { max-height: none; min-height: 120px; flex: 1 1 0; }
+  /* Auto DJ, sesiones e historial llenan el panel y se desplazan por dentro */
+  body:not(.mode-studio) .lib-main > .adj { flex: 1 1 0; min-height: 0; }
+  body:not(.mode-studio) .adj-cols { flex: 1 1 0; min-height: 200px; }
+  body:not(.mode-studio) .adj-col { max-height: none; min-height: 0; }
+  body:not(.mode-studio) .adj-queue, body:not(.mode-studio) .adj-log { flex: 1 1 0; min-height: 0; }
+
+  /* con la biblioteca ampliada, las ondas se quedan y el resto es biblioteca */
+  body.lib-max:not(.mode-studio) .library { min-height: 0; }
+}
+
+/* Pantallas de altura media (portátiles 13-15"): consola más compacta */
+@media (min-width: 1100px) and (max-height: 960px) and (min-height: 680px) {
+  .topbar { height: 40px; padding: 4px 12px; }
+  .waves { padding-top: 4px; gap: 3px; }
+  .wave-row { height: 50px; }
+  .console { padding: 6px 12px; gap: 6px; }
+  .deck, .mixer { padding: 6px; gap: 4px; }
+  .deck-head { gap: 6px; }
+  .deck-badge { width: 26px; height: 26px; font-size: 14px; }
+  .t-title { font-size: 13px; }
+  .t-artist { font-size: 11px; }
+  .ro { padding: 2px 6px; }
+  .ro-big { font-size: 14px; }
+  .ro-sub { font-size: 9.5px; }
+  .overview { height: 30px; }
+  .btn-cue, .btn-play { height: 34px; font-size: 13px; }
+  .transport-small .btn { padding: 0 8px; font-size: 11px; }
+  .mode-row .btn { padding: 3px 8px; font-size: 12px; }
+  .section { padding: 3px 5px 4px; }
+  .sec-title { margin-bottom: 2px; }
+  .pad { height: 26px; }
+  .pad-t { display: none; }
+  .loop-row .btn, .jump-row .btn, .grid-row .btn { padding: 2px 3px; font-size: 12px; }
+  .jump-row .sel { padding: 1px 4px; font-size: 12px; }
+  .loop-row, .jump-row, .grid-row { margin-top: 3px; }
+  .knob svg { width: 28px; height: 28px; }
+  .knob-sm svg { width: 24px; height: 24px; }
+  .strip-knobs .knob .k-value { display: none; }
+  .mix-center .meter { height: 84px; }
+  .fader-meter { min-height: 100px; }
+  .fxbar { margin-bottom: 6px; }
+  .fxbar .fx { padding: 3px 8px; }
+  .fxbar .fx-cell { padding: 2px 6px; }
+  .xf-row { padding: 4px 8px; }
+  .xf-row .xfader { height: 26px; }
+}
+
+/* Pantallas estrechas: la barra de efectos se apila */
+@media (max-width: 1099px) {
+  .fxbar { flex-direction: column; }
+  .fxbar .fx { flex-direction: column; align-items: stretch; }
+  .fxbar .fx-cells { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .fxbar .fx-cell { flex-direction: column; }
+  .sfx-pop { left: 0; right: auto; }
+  .lib-toolbar { padding-right: 0; }
+  .lib-max-btn { display: none; }
+  body.lib-max:not(.mode-studio) .console, body.lib-max:not(.mode-studio) .fxbar { display: revert !important; }
+}
+@media (max-width: 720px) {
+  .sfx-grid { grid-template-columns: repeat(3, 1fr); }
+}
+
+/* Auto DJ más compacto */
+.adj-drop.compact { flex-direction: row; justify-content: center; gap: 6px; padding: 5px 8px; border-width: 1px; }
+.adj-drop.compact b { font-size: 12px; font-weight: 600; color: var(--muted); }
+.adj-drop.compact b::before { content: '＋ '; }
+.adj-drop.compact span { display: none; }
+.adj-controls { row-gap: 6px; }
+.adj-opt .sel { padding-top: 3px; padding-bottom: 3px; }
